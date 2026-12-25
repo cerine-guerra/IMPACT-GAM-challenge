@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Bot, Lock, Send, X } from 'lucide-react'
+import { Bot, Lock, RotateCcw, Send, X } from 'lucide-react'
 import { useLanguage } from '@/lib/i18n'
 import type { Locale } from '@/lib/translations'
 
@@ -20,20 +20,32 @@ const SUGGESTED_QUESTIONS: Record<Locale, string[]> = {
     'Quelles sont les étapes pour déclarer un sinistre ?',
     'Quelles pièces justificatives sont attendues ?',
     'Comment fonctionne le renouvellement à 10 jours ?',
-    'Quel est le rôle de l’IA dans Impact GAM ?',
+    'Comment trouver l’agence la plus proche ou les numéros d’urgence ?',
   ],
   en: [
     'What are the steps to declare a claim?',
     'Which supporting documents are expected?',
     'How does the 10-day policy renewal work?',
-    'What is the role of AI in Impact GAM?',
+    'How can I find the nearest agency or emergency numbers?',
   ],
   ar: [
     'ما هي خطوات التصريح بحادث؟',
     'ما هي الوثائق المطلوبة للتصريح المسبق؟',
     'كيف يعمل تجديد العقد قبل 10 أيام؟',
-    'ما هو دور الذكاء الاصطناعي في Impact GAM؟',
+    'كيف أجد أقرب وكالة أو أرقام الطوارئ؟',
   ],
+}
+
+const NEW_CHAT_LABEL: Record<Locale, string> = {
+  fr: 'Nouvelle discussion',
+  en: 'New chat',
+  ar: 'محادثة جديدة',
+}
+
+const COMMON_QUESTIONS_TITLE: Record<Locale, string> = {
+  fr: 'Questions fréquentes',
+  en: 'Common questions',
+  ar: 'الأسئلة الشائعة',
 }
 
 export default function AssistantGamWidget() {
@@ -41,17 +53,25 @@ export default function AssistantGamWidget() {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  // User-initiated conversation history (preserved across language switches!)
+  const [chatSessionKey, setChatSessionKey] = useState(0)
+  // User-initiated conversation history (preserved across language switches)
   const [history, setHistory] = useState<ChatMessage[]>([])
 
   const welcomeMsg: ChatMessage = {
-    id: 'welcome',
+    id: `welcome-${chatSessionKey}`,
     role: 'assistant',
     text: t('ai.welcome'),
     sources: [t('ai.welcomeSource')],
   }
 
   const messages = [welcomeMsg, ...history]
+
+  function startNewChat() {
+    if (loading) return
+    setHistory([])
+    setInput('')
+    setChatSessionKey((prev) => prev + 1)
+  }
 
   async function askQuestion(questionText: string) {
     const trimmed = questionText.trim()
@@ -138,25 +158,42 @@ export default function AssistantGamWidget() {
         </button>
       ) : (
         <div className="fixed inset-x-3 bottom-3 flex h-[78vh] max-h-[540px] flex-col border border-[#DCE4DC] bg-white shadow-2xl sm:static sm:h-[520px] sm:w-[400px]">
-          <div className="flex items-center justify-between bg-[#176B3A] px-4 py-3 text-white">
-            <div className="flex items-center gap-2.5">
-              <Bot className="h-4 w-4 text-[#E7C85B]" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-bold">{t('ai.title')}</p>
-                <p className="text-[11px] text-[#D8ECD9]">{t('ai.subtitle')}</p>
+          <div className="flex items-center justify-between gap-2 bg-[#176B3A] px-4 py-3 text-white">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Bot className="h-4 w-4 shrink-0 text-[#E7C85B]" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{t('ai.title')}</p>
+                <p className="truncate text-[11px] text-[#D8ECD9]">
+                  {t('ai.subtitle')}
+                </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label={t('common.close')}
-              className="p-1.5 text-white/80 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={startNewChat}
+                disabled={loading}
+                title={NEW_CHAT_LABEL[locale]}
+                className="inline-flex items-center gap-1 border border-white/25 bg-white/10 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{NEW_CHAT_LABEL[locale]}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={t('common.close')}
+                className="p-1.5 text-white/80 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAF7] p-4">
+          <div
+            key={chatSessionKey}
+            className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAF7] p-4"
+          >
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -166,7 +203,9 @@ export default function AssistantGamWidget() {
                     : 'me-4 border border-[#DCE4DC] bg-white text-[#17251C]'
                 }`}
               >
-                <p dir="auto" className="whitespace-pre-wrap">{msg.text}</p>
+                <p dir="auto" className="whitespace-pre-wrap">
+                  {msg.text}
+                </p>
 
                 {msg.redactionsCount && msg.redactionsCount > 0 ? (
                   <p className="mt-2 flex items-center gap-1.5 border-t border-[#E5EBE5] pt-1.5 text-[11px] font-medium text-[#80691C]">
@@ -194,6 +233,9 @@ export default function AssistantGamWidget() {
 
             {history.length === 0 && (
               <div className="space-y-1.5 pt-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6D963F]">
+                  {COMMON_QUESTIONS_TITLE[locale]}
+                </p>
                 {SUGGESTED_QUESTIONS[locale].map((q) => (
                   <button
                     key={q}

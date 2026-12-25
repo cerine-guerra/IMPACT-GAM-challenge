@@ -12,6 +12,7 @@ import {
   MapPin,
   LogOut,
   Menu,
+  Smartphone,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -35,7 +36,7 @@ export default function PortalHeader({
   activePath,
 }: PortalHeaderProps) {
   const router = useRouter()
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
 
@@ -201,6 +202,26 @@ export default function PortalHeader({
                 </Link>
               )
             })}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false)
+                window.dispatchEvent(
+                  new CustomEvent('impact-gam:open-install-prompt')
+                )
+              }}
+              className="mt-1 flex min-h-[44px] items-center gap-3 border border-[#D5E6D5] bg-[#EFF7ED] px-3.5 py-2.5 text-sm font-semibold text-[#176B3A]"
+            >
+              <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {locale === 'ar'
+                  ? 'تثبيت التطبيق على الشاشة الرئيسية'
+                  : locale === 'en'
+                    ? 'Install app on home screen'
+                    : 'Installer l’application'}
+              </span>
+            </button>
 
             <button
               type="button"

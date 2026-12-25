@@ -21,6 +21,17 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<NotificationItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [canPromptNotif, setCanPromptNotif] = useState(false)
+
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      window.Notification.permission === 'default'
+    ) {
+      setCanPromptNotif(true)
+    }
+  }, [open])
 
   async function loadNotifications() {
     setLoading(true)
@@ -104,6 +115,33 @@ export default function NotificationBell() {
           </div>
 
           <div className="max-h-[70vh] divide-y divide-[#E5EBE5] overflow-y-auto sm:max-h-96">
+            {canPromptNotif && (
+              <div className="flex items-center justify-between gap-2 bg-[#FBF7E7] px-4 py-2.5">
+                <p className="text-[11px] font-medium text-[#65551D]">
+                  {locale === 'ar'
+                    ? 'فعّل إشعارات المتصفح لتنبيهات فورية.'
+                    : locale === 'en'
+                      ? 'Enable browser alerts for instant updates.'
+                      : 'Activez les alertes navigateur en temps réel.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    window.dispatchEvent(
+                      new CustomEvent('impact-gam:open-notif-prompt')
+                    )
+                  }}
+                  className="shrink-0 bg-[#176B3A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#174B2D]"
+                >
+                  {locale === 'ar'
+                    ? 'تفعيل'
+                    : locale === 'en'
+                      ? 'Enable'
+                      : 'Activer'}
+                </button>
+              </div>
+            )}
             {loading && items.length === 0 ? (
               <p className="p-4 text-xs text-[#718075]">...</p>
             ) : items.length === 0 ? (

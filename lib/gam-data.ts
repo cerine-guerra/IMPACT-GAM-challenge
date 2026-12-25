@@ -1283,31 +1283,14 @@ export function answerGamAssistantQuestion(
     },
     {
       keywords: [
-        'ia', 'intelligence', 'cnn', 'vision', 'dommage', 'estimation',
-        'ai', 'artificial', 'model', 'damage', 'computer vision', 'assistant', 'roadmap',
-        'ذكاء', 'اصطناعي', 'رؤيه', 'نموذج', 'تقييم', 'اضرار',
-      ],
-      answer: {
-        fr: 'Rôle de l’IA dans Impact GAM : 1) Aujourd’hui, cet Assistant GAM répond sur la base documentaire GAM en français, anglais et arabe avec masquage automatique des données personnelles (lois 18-07 et 25-11). 2) Feuille de route proposée à GAM : un modèle de vision par ordinateur (CNN) analysant les photos multi-angles d’un sinistre auto pour estimer la gravité et prioriser le dossier — toujours sous validation humaine d’un expert GAM.',
-        en: 'AI role in Impact GAM: 1) Live today — this GAM Assistant answers in French, English, and Arabic from GAM documentation with automatic PII redaction (Laws 18-07 & 25-11). 2) Proposed roadmap for GAM approval — an in-house CNN computer vision model to assess multi-angle vehicle damage severity and flag urgent claims for human review by GAM experts.',
-        ar: 'دور الذكاء الاصطناعي في Impact GAM: 1) مفعّل حالياً — مساعد GAM يجيب بالعربية والفرنسية والإنجليزية استناداً إلى وثائق GAM مع إخفاء تلقائي للبيانات الشخصية (القانونين 18-07 و25-11). 2) خارطة الطريق المقترحة لـ GAM — نموذج رؤية حاسوبية (CNN) لتحليل صور أضرار المركبة وتصنيف شدتها لتسريع المراجعة البشرية من قبل خبراء GAM.',
-      },
-      source: {
-        fr: 'Architecture IA Impact GAM — Passerelle privée & Feuille de route CNN',
-        en: 'Impact GAM AI Architecture — Privacy Gateway & CNN Roadmap',
-        ar: 'هندسة الذكاء الاصطناعي لـ Impact GAM — البوابة الخاصة وخارطة طريق CNN',
-      },
-    },
-    {
-      keywords: [
         'donnee', 'loi', '18-07', '25-11', 'confidentialite', 'securite', 'rgpd', 'vie privee',
         'privacy', 'data', 'security', 'law', 'rls', 'isolation', 'protection',
         'بيانات', 'خصوصيه', 'امان', 'حمايه', 'قانون', 'سريه',
       ],
       answer: {
-        fr: 'Impact GAM applique un cloisonnement strict par compte (Row Level Security), un lien exclusif par police, un stockage privé à URL signées temporaires et le masquage automatique des identifiants avant tout traitement IA, conformément aux lois algériennes 18-07 et 25-11.',
-        en: 'Impact GAM enforces strict per-account Row Level Security (RLS), exclusive policy ownership, private temporary signed-URL document storage, and automatic PII redaction before AI processing, aligned with Algerian Laws 18-07 and 25-11.',
-        ar: 'يطبق Impact GAM عزلاً صارماً للبيانات لكل حساب (RLS)، وربطاً حصرياً لكل عقد، وتخزيناً خاصاً للوثائق بروابط مؤقتة، وإخفاءً تلقائياً للبيانات الشخصية قبل أي معالجة بالذكاء الاصطناعي، بما يتماشى مع القانونين الجزائريين 18-07 و25-11.',
+        fr: 'Impact GAM applique un cloisonnement strict par compte (Row Level Security), un lien exclusif par police, un stockage privé à URL signées temporaires et le masquage automatique des identifiants personnels, conformément aux lois algériennes 18-07 et 25-11.',
+        en: 'Impact GAM enforces strict per-account Row Level Security (RLS), exclusive policy ownership, private temporary signed-URL document storage, and automatic personal identifier redaction, aligned with Algerian Laws 18-07 and 25-11.',
+        ar: 'يطبق Impact GAM عزلاً صارماً للبيانات لكل حساب (RLS)، وربطاً حصرياً لكل عقد، وتخزيناً خاصاً للوثائق بروابط مؤقتة، وإخفاءً تلقائياً للبيانات الشخصية، بما يتماشى مع القانونين الجزائريين 18-07 و25-11.',
       },
       source: {
         fr: 'Politique de sécurité & confidentialité Impact GAM',
@@ -1326,8 +1309,8 @@ export function answerGamAssistantQuestion(
 
   const hasInsuranceContext = [
     'assur', 'gam', 'contrat', 'police', 'sinistre', 'devis', 'pack', 'formule', 'auto', 'habitation', 'voyage', 'vehicule', 'agence', 'reclamation', 'garantie', 'couverture', 'prime', 'vidange', 'pneu', 'controle technique', 'depannage', 'urgence', 'constat', 'permis', 'carte grise', 'pre-declaration', 'predeclaration', 'renouvel', 'ticket', 'loi', 'donnee',
-    'insur', 'policy', 'contract', 'claim', 'quote', 'package', 'vehicle', 'car', 'home', 'travel', 'agency', 'complaint', 'coverage', 'premium', 'accident', 'renew', 'oil', 'tire', 'tyre', 'inspection', 'logbook', 'roadside', 'towing', 'emergency', 'document', 'upload', 'ticket', 'privacy', 'data', 'ai',
-    'تامين', 'عقد', 'عقود', 'حادث', 'حوادث', 'تصريح', 'عرض', 'باقه', 'سياره', 'مركبه', 'سكن', 'سفر', 'وكاله', 'شكوي', 'ضمان', 'قسط', 'تجديد', 'وثيق', 'وثائق', 'مساعده', 'طوارئ', 'ذكاء', 'بيانات', 'قانون', 'زيت', 'صيانه', 'مراقبه', 'ارقام', 'نجده', 'رخصه', 'بطاقه', 'تذكره',
+    'insur', 'policy', 'contract', 'claim', 'quote', 'package', 'vehicle', 'car', 'home', 'travel', 'agency', 'complaint', 'coverage', 'premium', 'accident', 'renew', 'oil', 'tire', 'tyre', 'inspection', 'logbook', 'roadside', 'towing', 'emergency', 'document', 'upload', 'ticket', 'privacy', 'data',
+    'تامين', 'عقد', 'عقود', 'حادث', 'حوادث', 'تصريح', 'عرض', 'باقه', 'سياره', 'مركبه', 'سكن', 'سفر', 'وكاله', 'شكوي', 'ضمان', 'قسط', 'تجديد', 'وثيق', 'وثائق', 'مساعده', 'طوارئ', 'بيانات', 'قانون', 'زيت', 'صيانه', 'مراقبه', 'ارقام', 'نجده', 'رخصه', 'بطاقه', 'تذكره',
   ].some((kw) => q.includes(normalizeForMatch(kw)))
 
   const matched =

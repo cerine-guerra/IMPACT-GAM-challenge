@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, CheckCircle2 } from 'lucide-react'
+import { Ban, Check, CheckCircle2, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { recommendPacksForBudget, translateContractType } from '@/lib/gam-data'
 import { useLanguage } from '@/lib/i18n'
@@ -123,6 +123,17 @@ const COPY: Record<
     indicativeEst: string
     requestDate: string
     gamReply: string
+    cancelBtn: string
+    deleteBtn: string
+    confirmCancelPrompt: string
+    confirmDeletePrompt: string
+    confirmYesCancel: string
+    confirmYesDelete: string
+    keepBtn: string
+    working: string
+    cancelOk: (ref: string) => string
+    deleteOk: (ref: string) => string
+    actionErr: string
   }
 > = {
   fr: {
@@ -162,6 +173,18 @@ const COPY: Record<
     indicativeEst: 'Estimation indicative',
     requestDate: 'Date de demande',
     gamReply: 'Retour GAM',
+    cancelBtn: 'Annuler la demande',
+    deleteBtn: 'Supprimer',
+    confirmCancelPrompt: 'Voulez-vous annuler cette demande de devis ?',
+    confirmDeletePrompt:
+      'Supprimer définitivement ce devis de votre historique ?',
+    confirmYesCancel: 'Confirmer l’annulation',
+    confirmYesDelete: 'Confirmer la suppression',
+    keepBtn: 'Conserver',
+    working: 'Traitement...',
+    cancelOk: (ref) => `La demande de devis ${ref} a été annulée.`,
+    deleteOk: (ref) => `Le devis ${ref} a été supprimé.`,
+    actionErr: 'Impossible de modifier ce devis pour le moment.',
   },
   en: {
     invalidBudget: 'Please enter a valid budget in DZD.',
@@ -179,7 +202,8 @@ const COPY: Record<
     assetLabel: 'Property / Vehicle / Destination (optional)',
     assetPlaceholder: 'E.g. Renault Clio 2022, 3-room apartment Algiers...',
     notesLabel: 'Additional notes (optional)',
-    notesPlaceholder: 'E.g. Semi-annual payment preferred, roadside assistance...',
+    notesPlaceholder:
+      'E.g. Semi-annual payment preferred, roadside assistance...',
     recommendedBadge: (rank) => `#${rank} Recommended`,
     withinBudget: 'Within budget',
     currencyShort: 'DZD',
@@ -199,6 +223,18 @@ const COPY: Record<
     indicativeEst: 'Indicative estimate',
     requestDate: 'Request date',
     gamReply: 'GAM Advisor note',
+    cancelBtn: 'Cancel request',
+    deleteBtn: 'Delete',
+    confirmCancelPrompt: 'Do you want to cancel this quote request?',
+    confirmDeletePrompt:
+      'Permanently delete this quote from your history?',
+    confirmYesCancel: 'Confirm cancellation',
+    confirmYesDelete: 'Confirm deletion',
+    keepBtn: 'Keep',
+    working: 'Processing...',
+    cancelOk: (ref) => `Quote request ${ref} has been cancelled.`,
+    deleteOk: (ref) => `Quote ${ref} has been deleted.`,
+    actionErr: 'Unable to update this quote right now.',
   },
   ar: {
     invalidBudget: 'يرجى إدخال ميزانية صالحة بالدينار الجزائري.',
@@ -235,6 +271,17 @@ const COPY: Record<
     indicativeEst: 'التقدير الاسترشادي',
     requestDate: 'تاريخ الطلب',
     gamReply: 'رد مستشار GAM',
+    cancelBtn: 'إلغاء الطلب',
+    deleteBtn: 'حذف',
+    confirmCancelPrompt: 'هل تريد إلغاء طلب عرض السعر هذا؟',
+    confirmDeletePrompt: 'هل تريد حذف عرض السعر هذا نهائياً من سجلك؟',
+    confirmYesCancel: 'تأكيد الإلغاء',
+    confirmYesDelete: 'تأكيد الحذف',
+    keepBtn: 'الإبقاء',
+    working: 'جاري التنفيذ...',
+    cancelOk: (ref) => `تم إلغاء طلب عرض السعر ${ref}.`,
+    deleteOk: (ref) => `تم حذف عرض السعر ${ref}.`,
+    actionErr: 'تعذر تحديث عرض السعر حالياً.',
   },
 }
 
@@ -257,6 +304,14 @@ export default function QuoteStudio({
   const [submittingPack, setSubmittingPack] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+
+  const [pendingAction, setPendingAction] = useState<{
+    quoteId: string
+    type: 'cancel' | 'delete'
+  } | null>(null)
+  const [busyQuoteId, setBusyQuoteId] = useState<string | null>(null)
+  const [historyMessage, setHistoryMessage] = useState('')
+  const [historyError, setHistoryError] = useState('')
 
   const numericBudget = Math.max(1000, Number(budget) || 0)
   const recommendations = recommendPacksForBudget(
@@ -310,6 +365,45 @@ export default function QuoteStudio({
     setNotes('')
     setVehicleOrAsset('')
     setSubmittingPack(null)
+    router.refresh()
+  }
+
+  async function handleConfirmQuoteAction(
+    quote: QuoteRecord,
+    action: 'cancel' | 'delete'
+  ) {
+    setHistoryError('')
+    setHistoryMessage('')
+    setBusyQuoteId(quote.id)
+
+    const supabase = createClient()
+    const rpcName =
+      action === 'cancel' ? 'cancel_my_quote' : 'delete_my_quote'
+
+    const { error: rpcError } = await supabase.rpc(rpcName, {
+      p_quote_id: quote.id,
+    })
+
+    setBusyQuoteId(null)
+    setPendingAction(null)
+
+    if (rpcError) {
+      setHistoryError(rpcError.message || c.actionErr)
+      return
+    }
+
+    if (action === 'cancel') {
+      setQuotes((prev) =>
+        prev.map((q) =>
+          q.id === quote.id ? { ...q, status: 'cancelled' } : q
+        )
+      )
+      setHistoryMessage(c.cancelOk(quote.quote_number))
+    } else {
+      setQuotes((prev) => prev.filter((q) => q.id !== quote.id))
+      setHistoryMessage(c.deleteOk(quote.quote_number))
+    }
+
     router.refresh()
   }
 
@@ -489,6 +583,19 @@ export default function QuoteStudio({
           <p className="mt-1 text-sm text-[#718075]">{c.myQuotesSub}</p>
         </div>
 
+        {historyError && (
+          <div className="mt-4 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {historyError}
+          </div>
+        )}
+
+        {historyMessage && (
+          <div className="mt-4 flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{historyMessage}</span>
+          </div>
+        )}
+
         {quotes.length === 0 ? (
           <div className="mt-5 border border-[#DCE4DC] bg-white p-10 text-center">
             <p className="font-semibold text-[#174B2D]">{c.emptyTitle}</p>
@@ -498,6 +605,12 @@ export default function QuoteStudio({
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             {quotes.map((quote) => {
               const meta = statusMap[quote.status] || statusMap.requested
+              const canCancel =
+                quote.status === 'requested' || quote.status === 'ready'
+              const canDelete = quote.status !== 'converted'
+              const isConfirming = pendingAction?.quoteId === quote.id
+              const isBusy = busyQuoteId === quote.id
+
               return (
                 <article
                   key={quote.id}
@@ -563,6 +676,88 @@ export default function QuoteStudio({
                   {quote.staff_note && (
                     <div className="mt-4 border-s-4 border-[#176B3A] bg-[#EFF7ED] p-3 text-xs text-[#174B2D]">
                       <strong>{c.gamReply}:</strong> {quote.staff_note}
+                    </div>
+                  )}
+
+                  {(canCancel || canDelete) && (
+                    <div className="mt-4 border-t border-[#E5EBE5] pt-4">
+                      {isConfirming ? (
+                        <div className="border border-amber-200 bg-amber-50 p-3">
+                          <p className="text-xs font-semibold text-amber-900">
+                            {pendingAction.type === 'cancel'
+                              ? c.confirmCancelPrompt
+                              : c.confirmDeletePrompt}
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleConfirmQuoteAction(
+                                  quote,
+                                  pendingAction.type
+                                )
+                              }
+                              className="min-h-[36px] bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50"
+                            >
+                              {isBusy
+                                ? c.working
+                                : pendingAction.type === 'cancel'
+                                  ? c.confirmYesCancel
+                                  : c.confirmYesDelete}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setPendingAction(null)}
+                              className="min-h-[36px] border border-[#D5DED6] bg-white px-3 py-1.5 text-xs font-semibold text-[#26392D] transition hover:bg-[#F4F6F2]"
+                            >
+                              {c.keepBtn}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {canCancel && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                setPendingAction({
+                                  quoteId: quote.id,
+                                  type: 'cancel',
+                                })
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                            >
+                              <Ban
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>{c.cancelBtn}</span>
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                setPendingAction({
+                                  quoteId: quote.id,
+                                  type: 'delete',
+                                })
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                            >
+                              <Trash2
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>{c.deleteBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>
