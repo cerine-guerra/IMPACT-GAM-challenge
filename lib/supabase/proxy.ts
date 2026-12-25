@@ -46,5 +46,15 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
+  if (isAuthenticated && pathname.startsWith('/staff')) {
+    const { data: isStaff } = await supabase.rpc('is_staff')
+    if (!isStaff) {
+      const dashUrl = request.nextUrl.clone()
+      dashUrl.pathname = '/dashboard'
+      dashUrl.search = ''
+      return NextResponse.redirect(dashUrl)
+    }
+  }
+
   return supabaseResponse
 }
