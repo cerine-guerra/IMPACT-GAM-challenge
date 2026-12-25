@@ -1,5 +1,3 @@
-/* eslint-disable react/no-unescaped-entities */
-
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
@@ -170,21 +168,28 @@ export default async function DashboardPage() {
     redirect('/register?status=incomplete')
   }
 
-  // 4. Retrieve linked policies and open claims count for clients only
+  // 4. Retrieve linked policies, open claims, and renewal requests for clients only
   let policies: LinkedPolicy[] = []
   let activeClaimsCount = 0
   let openComplaintsCount = 0
+  let renewalRequests: {
+    policy_id: string
+    request_number: string
+    status: string
+  }[] = []
 
   if (profile.requested_account_type === 'client') {
     if (!profile.client_verified_at) {
       redirect('/register?status=incomplete')
     }
 
-    const [policiesRes, claimsRes, complaintsRes] = await Promise.all([
-      supabase.rpc('get_my_linked_policies'),
-      supabase.rpc('get_my_claims'),
-      supabase.rpc('get_my_complaints'),
-    ])
+    const [policiesRes, claimsRes, complaintsRes, renewalsRes] =
+      await Promise.all([
+        supabase.rpc('get_my_linked_policies'),
+        supabase.rpc('get_my_claims'),
+        supabase.rpc('get_my_complaints'),
+        supabase.rpc('get_my_renewal_requests'),
+      ])
 
     if (policiesRes.error || !policiesRes.data || policiesRes.data.length === 0) {
       redirect('/register?status=incomplete')
@@ -197,6 +202,13 @@ export default async function DashboardPage() {
           (c: { status: string }) => c.status !== 'closed'
         ).length
       : 0
+    renewalRequests = Array.isArray(renewalsRes.data)
+      ? (renewalsRes.data as {
+          policy_id: string
+          request_number: string
+          status: string
+        }[])
+      : []
   } else if (profile.requested_account_type !== 'prospect') {
     redirect('/register?status=incomplete')
   }
@@ -488,19 +500,31 @@ export default async function DashboardPage() {
                       {/* Renewal action */}
                       {(renewal.statusCode === 'toRenew' ||
                         renewal.statusCode === 'expiringSoon' ||
-                        renewal.statusCode === 'expired') && (
-                        <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                          <p className="mb-3 text-xs leading-5 text-[#718075]">
-                            {t('dash.renewalAlert')}
-                          </p>
+                        renewal.statusCode === 'expired') && (() => {
+                        const activeRenewal = renewalRequests.find(
+                          (r) =>
+                            r.policy_id === policy.id &&
+                            r.status !== 'cancelled'
+                        )
+                        return (
+                          <div className="mt-5 border-t border-[#E5EBE5] pt-4">
+                            <p className="mb-3 text-xs leading-5 text-[#718075]">
+                              {t('dash.renewalAlert')}
+                            </p>
 
-                          <RenewalInfoModal
-                            policyNumber={policy.policy_number}
-                            expiryDate={policy.expiry_date}
-                            agencyName={policy.agency_name}
-                          />
-                        </div>
-                      )}
+                            <RenewalInfoModal
+                              policyId={policy.id}
+                              policyNumber={policy.policy_number}
+                              expiryDate={policy.expiry_date}
+                              agencyName={policy.agency_name}
+                              activeRenewalStatus={activeRenewal?.status || null}
+                              activeRenewalNumber={
+                                activeRenewal?.request_number || null
+                              }
+                            />
+                          </div>
+                        )
+                      })()}
                     </article>
                   )
                 })}

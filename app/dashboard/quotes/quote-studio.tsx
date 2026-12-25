@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Ban, Check, CheckCircle2, Trash2 } from 'lucide-react'
+import { Ban, Check, CheckCircle2, Printer, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { recommendPacksForBudget, translateContractType } from '@/lib/gam-data'
 import { useLanguage } from '@/lib/i18n'
@@ -146,7 +146,7 @@ const COPY: Record<
     simSub:
       'Indiquez la branche souhaitée et le budget annuel dont vous disposez pour comparer les 3 formules les plus pertinentes.',
     disclaimer:
-      'Barème prototype configurable : les montants affichés sont indicatifs et ne constituent pas un tarif contractuel officiel GAM Assurance.',
+      'Les estimations affichées sont indicatives et seront confirmées par votre conseiller GAM Assurance lors de l’émission du devis définitif.',
     typeLabel: 'Type d’assurance *',
     budgetLabel: 'Budget annuel disponible (DZD) *',
     assetLabel: 'Bien / Véhicule / Destination (facultatif)',
@@ -196,7 +196,7 @@ const COPY: Record<
     simSub:
       'Choose your insurance line and available annual budget to compare the top 3 matching plans.',
     disclaimer:
-      'Configurable prototype pricing table: displayed figures are indicative only and do not constitute an official GAM Assurance binding tariff.',
+      'Displayed estimates are indicative and will be confirmed by your GAM Assurance advisor when issuing your final quote.',
     typeLabel: 'Insurance type *',
     budgetLabel: 'Available annual budget (DZD) *',
     assetLabel: 'Property / Vehicle / Destination (optional)',
@@ -246,7 +246,7 @@ const COPY: Record<
     simSub:
       'حدّد فرع التأمين المطلوب والميزانية السنوية المتاحة لمقارنة أفضل 3 عروض مناسبة لك.',
     disclaimer:
-      'جدول أسعار تجريبي قابل للتعديل: المبالغ المعروضة استرشادية فقط ولا تشكل تسعيرة تعاقدية رسمية من GAM للتأمين.',
+      'التقديرات المعروضة استرشادية وسيؤكدها مستشار GAM للتأمين عند إصدار عرض السعر النهائي.',
     typeLabel: 'نوع التأمين *',
     budgetLabel: 'الميزانية السنوية المتاحة (دج) *',
     assetLabel: 'الممتلكات / المركبة / الوجهة (اختياري)',
@@ -756,6 +756,29 @@ export default function QuoteStudio({
                               <span>{c.deleteBtn}</span>
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const w = window.open('', '_blank', 'width=760,height=680')
+                              if (!w) return
+                              const dirAttr = locale === 'ar' ? 'rtl' : 'ltr'
+                              w.document.write(`<!DOCTYPE html><html lang="${locale}" dir="${dirAttr}"><head><title>${quote.quote_number} — GAM Assurance</title><style>body{font-family:Arial,sans-serif;color:#17251C;padding:36px;max-width:680px;margin:auto}h1{color:#174B2D;margin-bottom:4px}.bar{height:5px;background:#176B3A;margin:16px 0 24px}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:10px 8px;border-bottom:1px solid #E5EBE5;font-size:14px}.k{color:#59685E}.v{font-weight:700;text-align:end}.note{margin-top:20px;padding:12px;background:#F4F6F2;border-inline-start:4px solid #176B3A;font-size:12px}</style></head><body><h1>GAM Assurance — ${quote.quote_number}</h1><p style="font-size:13px;color:#59685E">${c.quoteRef}: ${quote.quote_number}</p><div class="bar"></div><table><tr><td class="k">${c.branch}</td><td class="v">${translateContractType(quote.contract_type, locale)}</td></tr><tr><td class="k">${c.chosenPack}</td><td class="v">${quote.selected_pack}</td></tr><tr><td class="k">${c.indicatedBudget}</td><td class="v">${Number(quote.budget_dzd).toLocaleString(dateLocale)} ${c.currencyShort}</td></tr><tr><td class="k">${c.indicativeEst}</td><td class="v">${Number(quote.estimated_premium_dzd).toLocaleString(dateLocale)} ${c.currencyShort}</td></tr><tr><td class="k">${c.requestDate}</td><td class="v">${new Date(quote.created_at).toLocaleDateString(dateLocale)}</td></tr></table>${quote.staff_note ? `<div class="note"><strong>${c.gamReply}:</strong> ${quote.staff_note.replace(/</g, '&lt;')}</div>` : ''}<p style="margin-top:28px;font-size:11px;color:#718075">${c.disclaimer}</p><script>window.onload=()=>window.print()</script></body></html>`)
+                              w.document.close()
+                            }}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#D5DED6] bg-[#FAFBF9] px-3 py-1.5 text-xs font-semibold text-[#174B2D] transition hover:bg-[#EFF7ED]"
+                          >
+                            <Printer
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {locale === 'ar'
+                                ? 'طباعة / PDF'
+                                : locale === 'en'
+                                  ? 'Print / PDF'
+                                  : 'Imprimer / PDF'}
+                            </span>
+                          </button>
                         </div>
                       )}
                     </div>

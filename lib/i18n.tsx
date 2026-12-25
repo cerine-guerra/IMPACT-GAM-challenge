@@ -55,11 +55,13 @@ export function LanguageProvider({
         ? document.cookie.match(/(?:^|;\s*)impact-gam-lang=([^;]+)/)
         : null
     const resolved = normalizeLocale(cookieMatch?.[1] || saved || initialLocale)
-    setLocaleState(resolved)
-    setHydrated(true)
     document.documentElement.lang = resolved
     document.documentElement.dir = resolved === 'ar' ? 'rtl' : 'ltr'
     document.title = DOC_TITLES[resolved]
+    queueMicrotask(() => {
+      setLocaleState(resolved)
+      setHydrated(true)
+    })
   }, [initialLocale])
 
   // Keep lang, dir, and document.title in sync across App Router page transitions and RSC refreshes

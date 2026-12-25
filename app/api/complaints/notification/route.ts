@@ -3,6 +3,12 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeLocale, type Locale } from '@/lib/translations'
+import {
+  checkRateLimit,
+  escapeHtml,
+  sendIdempotentMailjetEmail,
+  verifySameOrigin,
+} from '@/lib/api-security'
 
 const ERR: Record<Locale, Record<string, string>> = {
   fr: {
@@ -40,24 +46,14 @@ const ERR: Record<Locale, Record<string, string>> = {
   },
 }
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => {
-    const entities: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#039;',
-    }
-
-    return entities[character]
-  })
-}
-
 export async function POST(request: Request) {
   const cookieStore = await cookies()
   const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
   const m = ERR[locale]
+
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: m.auth }, { status: 403 })
+  }
 
   try {
     const supabase = await createClient()
@@ -70,6 +66,11 @@ export async function POST(request: Request) {
 
     if (authError || !user || !user.email) {
       return NextResponse.json({ error: m.auth }, { status: 401 })
+    }
+
+    const rl = checkRateLimit(`complaint-notif:${user.id}`, 10, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: m.mailFail }, { status: 429 })
     }
 
     // 2. Validate the complaint ID
@@ -114,18 +115,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: m.profileErr }, { status: 500 })
     }
 
-    // 5. Check Mailjet configuration
-    const apiKey = process.env.MAILJET_API_KEY
-    const secretKey = process.env.MAILJET_SECRET_KEY
-    const fromEmail = process.env.MAILJET_FROM_EMAIL
-    const fromName = process.env.MAILJET_FROM_NAME || 'Impact GAM'
-
-    if (!apiKey || !secretKey || !fromEmail) {
-      console.error('Mailjet configuration is incomplete.')
-      return NextResponse.json({ error: m.configErr }, { status: 500 })
-    }
-
-    // 6. Prepare safe email content
+    // 5. Prepare safe email content
     const customerName = escapeHtml(
       `${profile.first_name} ${profile.last_name}`
     )
@@ -193,49 +183,28 @@ L'équipe Impact GAM
       </div>
     `
 
-    // 7. Send the confirmation email through Mailjet
-    const mailjetResponse = await fetch(
-      'https://api.mailjet.com/v3.1/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization:
-            `Basic ${Buffer.from(`${apiKey}:${secretKey}`).toString('base64')}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          Messages: [
-            {
-              From: {
-                Email: fromEmail,
-                Name: fromName,
-              },
-              To: [
-                {
-                  Email: user.email,
-                  Name: `${profile.first_name} ${profile.last_name}`,
-                },
-              ],
-              Subject: `Confirmation de votre réclamation ${complaint.complaint_number}`,
-              TextPart: textPart,
-              HTMLPart: htmlPart,
-            },
-          ],
-        }),
-      }
-    )
+    // 7. Send idempotent confirmation email through Mailjet with retry & audit log
+    const dispatch = await sendIdempotentMailjetEmail({
+      idempotencyKey: `complaint-confirmation:${complaint.id}`,
+      eventType: 'complaint_confirmation',
+      toEmail: user.email,
+      subject: `Confirmation de votre réclamation ${complaint.complaint_number}`,
+      textPart,
+      htmlPart,
+    })
 
-    const mailjetResult = await mailjetResponse.json()
-
-    if (
-      !mailjetResponse.ok ||
-      mailjetResult?.Messages?.[0]?.Status !== 'success'
-    ) {
-      console.error('Mailjet sending failed:', mailjetResult)
-      return NextResponse.json({ error: m.mailFail }, { status: 502 })
+    if (!dispatch.ok) {
+      return NextResponse.json(
+        { error: dispatch.error === 'config' ? m.configErr : m.mailFail },
+        { status: dispatch.error === 'config' ? 500 : 502 }
+      )
     }
 
-    return NextResponse.json({ success: true, message: m.ok })
+    return NextResponse.json({
+      success: true,
+      message: m.ok,
+      skippedDuplicate: dispatch.skippedDuplicate || false,
+    })
   } catch (error) {
     console.error('Complaint notification error:', error)
     return NextResponse.json({ error: m.internal }, { status: 500 })

@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { answerGamAssistantQuestion } from '@/lib/gam-data'
 import { normalizeLocale, type Locale } from '@/lib/translations'
+import { checkRateLimit, verifySameOrigin } from '@/lib/api-security'
 
 const API_MESSAGES: Record<
   Locale,
@@ -29,6 +30,10 @@ export async function POST(request: Request) {
   const cookieStore = await cookies()
   const cookieLocale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
 
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: API_MESSAGES[cookieLocale].authRequired }, { status: 403 })
+  }
+
   try {
     const body = await request.json().catch(() => null)
     const locale = normalizeLocale(body?.locale || cookieLocale)
@@ -42,6 +47,21 @@ export async function POST(request: Request) {
 
     if (authError || !user) {
       return NextResponse.json({ error: msg.authRequired }, { status: 401 })
+    }
+
+    const rl = checkRateLimit(`assistant:${user.id}`, 30, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            locale === 'ar'
+              ? 'تم تجاوز الحد المسموح من الطلبات. يرجى الانتظار دقيقة.'
+              : locale === 'en'
+                ? 'Rate limit exceeded. Please wait a moment.'
+                : 'Trop de requêtes. Veuillez patienter un instant.',
+        },
+        { status: 429 }
+      )
     }
 
     const question = body?.question

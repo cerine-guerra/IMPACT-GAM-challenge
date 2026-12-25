@@ -195,10 +195,14 @@ export default function EngagementPrompts() {
       Boolean(
         (navigator as Navigator & { standalone?: boolean }).standalone
       )
-    setIsStandalone(standalone)
 
     const ua = window.navigator.userAgent || ''
-    setIsIos(/iPad|iPhone|iPod/.test(ua))
+    const iosDetected = /iPad|iPhone|iPod/.test(ua)
+
+    queueMicrotask(() => {
+      setIsStandalone(standalone)
+      setIsIos(iosDetected)
+    })
 
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()

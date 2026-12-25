@@ -244,14 +244,13 @@ export default function RegisterPage() {
       return
     }
 
-    const { error: insertError } = await supabase
-      .from('terms_acceptances')
-      .insert({
-        user_id: user.id,
-        document_type: 'legal_reference_acknowledgement',
-        terms_version: 'prototype-law-reference-2026-12-12',
-        consent_given: true,
-      })
+    const { error: insertError } = await supabase.rpc(
+      'record_legal_acknowledgement',
+      {
+        p_terms_version: 'laws-18-07-and-25-11-v1',
+        p_document_type: 'legal_reference_acknowledgement',
+      }
+    )
 
     setLoading(false)
 

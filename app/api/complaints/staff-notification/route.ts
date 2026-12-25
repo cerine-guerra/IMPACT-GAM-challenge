@@ -4,6 +4,12 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeLocale, type Locale } from '@/lib/translations'
+import {
+  checkRateLimit,
+  escapeHtml,
+  sendIdempotentMailjetEmail,
+  verifySameOrigin,
+} from '@/lib/api-security'
 
 const STAFF_API_ERR: Record<Locale, Record<string, string>> = {
   fr: {
@@ -54,19 +60,14 @@ const STAFF_API_ERR: Record<Locale, Record<string, string>> = {
 }
 
 
-function escapeHtml(value: string) {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-}
-
 export async function POST(request: Request) {
   const cookieStore = await cookies()
   const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
   const m = STAFF_API_ERR[locale]
+
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: m.denied }, { status: 403 })
+  }
 
   try {
     const supabase = await createClient()
@@ -78,6 +79,11 @@ export async function POST(request: Request) {
 
     if (authError || !user) {
       return NextResponse.json({ error: m.auth }, { status: 401 })
+    }
+
+    const rl = checkRateLimit(`staff-notif:${user.id}`, 30, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: m.sendFail }, { status: 429 })
     }
 
     const { data: isStaff, error: roleError } =
@@ -196,70 +202,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: m.noEmail }, { status: 500 })
     }
 
-    // Verify Mailjet configuration.
-    const apiKey = process.env.MAILJET_API_KEY
-    const secretKey = process.env.MAILJET_SECRET_KEY
-    const fromEmail = process.env.MAILJET_FROM_EMAIL
-    const fromName = process.env.MAILJET_FROM_NAME || 'GAM Assurance'
+    // Send idempotent notification with retry & audit logging.
+    const idemKey =
+      eventType === 'staff_reply'
+        ? `staff-reply:${complaintId}:${messageId}`
+        : `staff-status:${complaintId}:${complaint.status}:${complaint.updated_at}`
 
-    if (!apiKey || !secretKey || !fromEmail) {
-      console.error('Mailjet environment configuration is incomplete.')
+    const dispatch = await sendIdempotentMailjetEmail({
+      idempotencyKey: idemKey,
+      eventType: `complaint_${eventType}`,
+      toEmail: customerEmail,
+      subject: emailSubject,
+      textPart: `${emailHeading}\n\n${complaint.complaint_number}\n${complaint.subject}`,
+      htmlPart: `
+        <div style="font-family:Arial,sans-serif;color:#222;max-width:600px;margin:auto;">
+          <h2 style="color:#176B3A;">${emailHeading}</h2>
+          ${emailContent}
+          <hr style="border:none;border-top:1px solid #ddd;margin-top:24px;">
+          <p style="font-size:12px;color:#777;">
+            GAM Assurance — Notification automatique de votre espace client.
+          </p>
+        </div>
+      `,
+    })
 
-      return NextResponse.json({ error: m.configErr }, { status: 500 })
+    if (!dispatch.ok) {
+      return NextResponse.json(
+        { error: dispatch.error === 'config' ? m.configErr : m.sendFail },
+        { status: dispatch.error === 'config' ? 500 : 502 }
+      )
     }
 
-    // Send the notification.
-    const mailjetResponse = await fetch(
-      'https://api.mailjet.com/v3.1/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(
-            `${apiKey}:${secretKey}`
-          ).toString('base64')}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          Messages: [
-            {
-              From: {
-                Email: fromEmail,
-                Name: fromName,
-              },
-              To: [
-                {
-                  Email: customerEmail,
-                },
-              ],
-              Subject: emailSubject,
-              TextPart: `${emailHeading}\n\n${complaint.complaint_number}\n${complaint.subject}`,
-              HTMLPart: `
-                <div style="font-family:Arial,sans-serif;color:#222;max-width:600px;margin:auto;">
-                  <h2 style="color:#176B3A;">${emailHeading}</h2>
-                  ${emailContent}
-                  <hr style="border:none;border-top:1px solid #ddd;margin-top:24px;">
-                  <p style="font-size:12px;color:#777;">
-                    GAM Assurance — Notification automatique de votre espace client.
-                  </p>
-                </div>
-              `,
-            },
-          ],
-        }),
-      }
-    )
-
-    const mailjetResult = await mailjetResponse.json()
-
-    if (
-      !mailjetResponse.ok ||
-      mailjetResult.Messages?.[0]?.Status !== 'success'
-    ) {
-      console.error('Mailjet notification error:', mailjetResult)
-      return NextResponse.json({ error: m.sendFail }, { status: 502 })
-    }
-
-    return NextResponse.json({ success: true, message: m.ok })
+    return NextResponse.json({
+      success: true,
+      message: m.ok,
+      skippedDuplicate: dispatch.skippedDuplicate || false,
+    })
   } catch (error) {
     console.error('Staff notification error:', error)
     return NextResponse.json({ error: m.internal }, { status: 500 })

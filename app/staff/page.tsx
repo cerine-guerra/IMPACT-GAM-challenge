@@ -1,15 +1,26 @@
 import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import Link from 'next/link'
-import { ArrowRight, ExternalLink } from 'lucide-react'
+import {
+  ArrowRight,
+  Calculator,
+  ClipboardList,
+  Database,
+  FileWarning,
+  History,
+  MessageSquare,
+  RefreshCw,
+} from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getServerLocale } from '@/lib/i18n-server'
-import { tKey, type Locale } from '@/lib/translations'
+import { getDateLocale, tKey, type Locale } from '@/lib/translations'
 import LanguageSwitcher from '@/components/language-switcher'
 
 export const instant = false
 
 type AdminMetrics = {
+  generated_at: string
+  period_days: number | null
   users: {
     total: number
     clients_total: number
@@ -24,12 +35,6 @@ type AdminMetrics = {
     to_renew_source: number
     suspended_source: number
     cancelled_source: number
-  }
-  data_quality: {
-    active_but_expired: number
-    vehicle_on_non_auto: number
-    missing_vehicle_on_auto: number
-    pack_contract_mismatch: number
   }
   complaints: {
     total: number
@@ -56,12 +61,22 @@ type AdminMetrics = {
     ready: number
     converted: number
   }
+  renewals?: {
+    total: number
+    open: number
+    completed: number
+  }
 }
 
 const UI: Record<
   Locale,
   {
     adminTag: string
+    periodAll: string
+    period7: string
+    period30: string
+    period90: string
+    updatedAt: (d: string) => string
     ticketingTag: string
     complaintsTitle: string
     complaintsStats: (open: number, treated: number) => string
@@ -74,10 +89,18 @@ const UI: Record<
     quotesTitle: string
     quotesStats: (req: number, ready: number, conv: number) => string
     process: string
-    interopTag: string
-    m1Title: string
-    m1Desc: string
-    viewJsonSpec: string
+    renewalsTag: string
+    renewalsTitle: string
+    renewalsStats: (open: number, done: number) => string
+    reviewRenewals: string
+    syncTag: string
+    syncTitle: string
+    syncDesc: string
+    openSync: string
+    auditTag: string
+    auditTitle: string
+    auditDesc: string
+    openAudit: string
     kpiTag: string
     kpiTitle: string
     kpiUsers: string
@@ -95,36 +118,23 @@ const UI: Record<
     kpiPreDeclSub: (approved: number, pending: number) => string
     kpiClaims: string
     kpiClaimsSub: (active: number, closed: number) => string
-    kpiPwa: string
-    kpiPwaStatus: string
-    kpiPwaSub: string
-    dqTag: string
-    dqTitle: string
-    dq1Title: string
-    dq1Desc: string
-    dq2Title: string
-    dq2Desc: string
-    dq3Title: string
-    dq3Desc: string
-    dq4Title: string
-    dq4Desc: string
-    aiTag: string
-    aiTitle: string
-    ai1Lead: string
-    ai1Body: string
-    ai2Lead: string
-    ai2Body: string
-    m1BoxTag: string
-    m1BoxTitle: string
-    m1SpecDesc: string
-    m1SummaryDesc: string
-    openSpec: string
-    testSummary: string
+    kpiRenewals: string
+    kpiRenewalsSub: (open: number, done: number) => string
+    funnelTag: string
+    funnelTitle: string
+    funnelRequested: string
+    funnelReady: string
+    funnelConverted: string
   }
 > = {
   fr: {
     adminTag: 'GAM Assurance · Administration',
-    ticketingTag: 'Ticketing',
+    periodAll: 'Tout',
+    period7: '7 jours',
+    period30: '30 jours',
+    period90: '90 jours',
+    updatedAt: (d) => `Mis à jour : ${d}`,
+    ticketingTag: 'Relation client',
     complaintsTitle: 'Réclamations',
     complaintsStats: (o, t) => `${o} ouvert(s) · ${t} traité(s)`,
     manage: 'Gérer',
@@ -136,133 +146,117 @@ const UI: Record<
     commercialTag: 'Commercial',
     quotesTitle: 'Demandes de devis',
     quotesStats: (r, rd, c) =>
-      `${r} demandé(s) · ${rd} prêt(s) · ${c} abouti(s)`,
+      `${r} demandé(s) · ${rd} prêt(s) · ${c} souscrit(s)`,
     process: 'Traiter',
-    interopTag: 'Interopérabilité',
-    m1Title: 'API Partagée M1 (OpenAPI)',
-    m1Desc: 'Contrat JSON M2 ↔ M1 / Call Center / CRM + endpoint métriques.',
-    viewJsonSpec: 'Voir le contrat JSON',
-    kpiTag: 'Indicateurs de pilotage (temps réel)',
+    renewalsTag: 'Portefeuille',
+    renewalsTitle: 'Demandes de renouvellement',
+    renewalsStats: (o, d) => `${o} en attente · ${d} finalisé(s)`,
+    reviewRenewals: 'Traiter les demandes',
+    syncTag: 'Base contrats',
+    syncTitle: 'Synchronisation Contrats',
+    syncDesc:
+      'Importez des mises à jour CSV/Excel avec contrôle qualité et annulation sécurisée.',
+    openSync: 'Ouvrir l’import',
+    auditTag: 'Traçabilité',
+    auditTitle: 'Journal d’audit',
+    auditDesc:
+      'Historique complet des actions réalisées par les conseillers et administrateurs.',
+    openAudit: 'Consulter le journal',
+    kpiTag: 'Indicateurs de pilotage',
     kpiTitle: 'Activité de l’Espace Client GAM',
-    kpiUsers: 'Utilisateurs inscrits',
-    kpiUsersSub: (c, p) => `Clients GAM : ${c} · Prospects : ${p}`,
+    kpiUsers: 'Comptes utilisateurs',
+    kpiUsersSub: (c, p) => `Clients vérifiés : ${c} · Prospects : ${p}`,
     kpiComplaints: 'Tickets Réclamations',
     kpiComplaintsSub: (o, t) => `Ouverts : ${o} · Traités : ${t}`,
     kpiAvgHours: 'Durée moyenne de traitement',
-    kpiAvgHoursSub: 'Calculée sur les réclamations résolues / clôturées',
+    kpiAvgHoursSub: 'Réclamations résolues et clôturées',
     hoursUnit: 'h',
-    kpiQuotes: 'Entonnoir Devis',
+    kpiQuotes: 'Demandes de devis',
     kpiQuotesSub: (r, rd, c) =>
-      `Demandés : ${r} · Prêts : ${rd} · Aboutis : ${c}`,
-    kpiPolicies: 'Contrats GAM importés',
-    kpiPoliciesSub: (l) => `Associés à un compte : ${l}`,
+      `Demandés : ${r} · Prêts : ${rd} · Souscrits : ${c}`,
+    kpiPolicies: 'Contrats GAM',
+    kpiPoliciesSub: (l) => `Associés à un compte client : ${l}`,
     kpiPreDecl: 'Pré-déclarations & Pièces',
     kpiPreDeclSub: (a, p) => `Validées : ${a} · En attente : ${p}`,
-    kpiClaims: 'Sinistres suivis',
-    kpiClaimsSub: (a, c) => `Actifs : ${a} · Clôturés : ${c}`,
-    kpiPwa: 'PWA & Télémétrie session',
-    kpiPwaStatus: 'Manifeste actif',
-    kpiPwaSub:
-      'Durée de connexion et compteur d’installations prêts pour branchement analytique validé par GAM.',
-    dqTag: 'Contrôle qualité de la base GAM (150 contrats)',
-    dqTitle: 'Anomalies détectées sans altération des données sources',
-    dq1Title: 'Statut source « Actif » mais date expirée',
-    dq1Desc: 'Corrigé dynamiquement côté client en « Expiré ».',
-    dq2Title: 'Données véhicule sur contrat non-Automobile',
-    dq2Desc: 'Filtrées automatiquement du Carnet d’entretien.',
-    dq3Title: 'Contrats Automobile sans immatriculation',
-    dq3Desc: 'Signalé pour complétion agence.',
-    dq4Title: 'Incohérences Pack / Branche',
-    dq4Desc: 'Ex. Pack Collision / Tous Risques sur Habitation ou Voyage.',
-    aiTag: 'Rôle défini pour l’IA · Conformité lois 18-07 & 25-11',
-    aiTitle: 'Passerelle IA privée & feuille de route Vision (CNN)',
-    ai1Lead: '1. Actif aujourd’hui — Assistant GAM :',
-    ai1Body:
-      'widget client connecté à /api/assistant avec masquage automatique des PII (e-mail, téléphone, numéro de police, immatriculation) et réponses sourcées sur les procédures GAM (sans décision tarifaire ni juridique autonome).',
-    ai2Lead: '2. Feuille de route proposée — Analyse visuelle CNN :',
-    ai2Body:
-      'classification de gravité sur photos multi-angles lors de la pré-déclaration pour prioriser les dossiers sévères auprès des experts GAM (soumis à approbation et jeu de données anonymisé GAM).',
-    m1BoxTag: 'API Partagée M2 ↔ M1 / Call Center / CRM',
-    m1BoxTitle: 'Endpoints d’interopérabilité prêts',
-    m1SpecDesc:
-      'Contrat OpenAPI 3.1 complet (schémas, sécurité, webhooks pré-déclaration / devis / sync Excel).',
-    m1SummaryDesc:
-      'Indicateurs agrégés protégés par rôle staff ou en-tête x-gam-integration-key.',
-    openSpec: 'Ouvrir OpenAPI Spec',
-    testSummary: 'Tester /api/v1/m1/summary',
+    kpiClaims: 'Sinistres actifs',
+    kpiClaimsSub: (a, c) => `En cours : ${a} · Clôturés : ${c}`,
+    kpiRenewals: 'Renouvellements',
+    kpiRenewalsSub: (o, d) => `En cours : ${o} · Finalisés : ${d}`,
+    funnelTag: 'Performance commerciale',
+    funnelTitle: 'Entonnoir de conversion des devis',
+    funnelRequested: 'Total demandes reçues',
+    funnelReady: 'Devis transmis au client',
+    funnelConverted: 'Contrats souscrits',
   },
   en: {
     adminTag: 'GAM Assurance · Administration',
-    ticketingTag: 'Ticketing',
+    periodAll: 'All time',
+    period7: '7 days',
+    period30: '30 days',
+    period90: '90 days',
+    updatedAt: (d) => `Updated: ${d}`,
+    ticketingTag: 'Customer Care',
     complaintsTitle: 'Complaints',
-    complaintsStats: (o, t) => `${o} open · ${t} resolved`,
+    complaintsStats: (o, t) => `${o} open · ${t} treated`,
     manage: 'Manage',
-    claimsDocsTag: 'Claims & Documents',
+    claimsDocsTag: 'Claims & Docs',
     preDeclTitle: 'Pre-declarations & Documents',
     preDeclStats: (tot, pen) =>
       `${tot} declaration(s) · ${pen} pending document(s)`,
     verifyDocs: 'Review documents',
-    commercialTag: 'Sales & Underwriting',
+    commercialTag: 'Sales',
     quotesTitle: 'Quote requests',
     quotesStats: (r, rd, c) =>
-      `${r} requested · ${rd} ready · ${c} converted`,
+      `${r} requested · ${rd} ready · ${c} subscribed`,
     process: 'Process',
-    interopTag: 'Interoperability',
-    m1Title: 'Shared M1 API (OpenAPI)',
-    m1Desc: 'M2 ↔ M1 / Call Center / CRM JSON contract + metrics endpoint.',
-    viewJsonSpec: 'View JSON spec',
-    kpiTag: 'Real-time management KPIs',
+    renewalsTag: 'Portfolio',
+    renewalsTitle: 'Renewal requests',
+    renewalsStats: (o, d) => `${o} pending · ${d} completed`,
+    reviewRenewals: 'Manage renewals',
+    syncTag: 'Policy Catalog',
+    syncTitle: 'Policy Sync Hub',
+    syncDesc:
+      'Import CSV/Excel policy updates with validation preview and one-click rollback.',
+    openSync: 'Open sync hub',
+    auditTag: 'Compliance',
+    auditTitle: 'Audit log',
+    auditDesc:
+      'Chronological record of actions performed by GAM staff and administrators.',
+    openAudit: 'View audit log',
+    kpiTag: 'Operations KPIs',
     kpiTitle: 'GAM Customer Portal Activity',
-    kpiUsers: 'Registered users',
-    kpiUsersSub: (c, p) => `GAM Clients: ${c} · Prospects: ${p}`,
+    kpiUsers: 'User accounts',
+    kpiUsersSub: (c, p) => `Verified clients: ${c} · Prospects: ${p}`,
     kpiComplaints: 'Complaint Tickets',
     kpiComplaintsSub: (o, t) => `Open: ${o} · Treated: ${t}`,
-    kpiAvgHours: 'Average handling time',
-    kpiAvgHoursSub: 'Computed over resolved and closed complaints',
+    kpiAvgHours: 'Avg. resolution time',
+    kpiAvgHoursSub: 'Resolved & closed complaints',
     hoursUnit: 'h',
-    kpiQuotes: 'Quote Funnel',
+    kpiQuotes: 'Quote requests',
     kpiQuotesSub: (r, rd, c) =>
-      `Requested: ${r} · Ready: ${rd} · Converted: ${c}`,
-    kpiPolicies: 'Imported GAM Policies',
-    kpiPoliciesSub: (l) => `Linked to an account: ${l}`,
+      `Requested: ${r} · Ready: ${rd} · Subscribed: ${c}`,
+    kpiPolicies: 'GAM Policies',
+    kpiPoliciesSub: (l) => `Linked to a client account: ${l}`,
     kpiPreDecl: 'Pre-declarations & Docs',
     kpiPreDeclSub: (a, p) => `Approved: ${a} · Pending: ${p}`,
-    kpiClaims: 'Tracked Claims',
+    kpiClaims: 'Active claims',
     kpiClaimsSub: (a, c) => `Active: ${a} · Closed: ${c}`,
-    kpiPwa: 'PWA & Session Telemetry',
-    kpiPwaStatus: 'Manifest active',
-    kpiPwaSub:
-      'Session duration and install counter ready for GAM-approved analytics integration.',
-    dqTag: 'GAM Dataset Data Quality Audit (150 policies)',
-    dqTitle: 'Anomalies detected without modifying source records',
-    dq1Title: 'Source status "Active" with expired date',
-    dq1Desc: 'Dynamically normalized on client view to "Expired".',
-    dq2Title: 'Vehicle data on non-Auto policies',
-    dq2Desc: 'Automatically filtered out of the Vehicle Logbook.',
-    dq3Title: 'Auto policies missing license plate',
-    dq3Desc: 'Flagged for agency completion.',
-    dq4Title: 'Plan / Line-of-business mismatches',
-    dq4Desc: 'E.g. Collision / All-Risks plan on Home or Travel policy.',
-    aiTag: 'Defined AI Role · Laws 18-07 & 25-11 Compliant',
-    aiTitle: 'Private AI Gateway & Vision (CNN) Roadmap',
-    ai1Lead: '1. Live today — GAM Assistant:',
-    ai1Body:
-      'customer widget connected to /api/assistant with automatic PII redaction (email, phone, policy number, license plate) and sourced GAM procedural answers (no autonomous pricing or legal decisions).',
-    ai2Lead: '2. Proposed roadmap — CNN visual assessment:',
-    ai2Body:
-      'multi-angle damage severity scoring on pre-declaration photos to prioritize severe claims for GAM adjusters (subject to GAM approval and anonymized training data).',
-    m1BoxTag: 'Shared API M2 ↔ M1 / Call Center / CRM',
-    m1BoxTitle: 'Interoperability endpoints ready',
-    m1SpecDesc:
-      'Full OpenAPI 3.1 contract (schemas, security, pre-declaration / quote / Excel sync webhooks).',
-    m1SummaryDesc:
-      'Aggregated metrics secured by staff role or x-gam-integration-key header.',
-    openSpec: 'Open OpenAPI Spec',
-    testSummary: 'Test /api/v1/m1/summary',
+    kpiRenewals: 'Renewals',
+    kpiRenewalsSub: (o, d) => `In progress: ${o} · Completed: ${d}`,
+    funnelTag: 'Sales performance',
+    funnelTitle: 'Quote conversion funnel',
+    funnelRequested: 'Total requests received',
+    funnelReady: 'Quotes sent to customers',
+    funnelConverted: 'Policies subscribed',
   },
   ar: {
     adminTag: 'GAM للتأمين · الإدارة',
-    ticketingTag: 'التذاكر',
+    periodAll: 'الكل',
+    period7: '7 أيام',
+    period30: '30 يوماً',
+    period90: '90 يوماً',
+    updatedAt: (d) => `آخر تحديث: ${d}`,
+    ticketingTag: 'علاقة الزبائن',
     complaintsTitle: 'الشكاوى',
     complaintsStats: (o, t) => `${o} مفتوحة · ${t} معالجة`,
     manage: 'إدارة',
@@ -273,60 +267,46 @@ const UI: Record<
     verifyDocs: 'مراجعة الوثائق',
     commercialTag: 'تجاري',
     quotesTitle: 'طلبات عروض الأسعار',
-    quotesStats: (r, rd, c) =>
-      `${r} مطلوب · ${rd} جاهز · ${c} مكتتب`,
+    quotesStats: (r, rd, c) => `${r} مطلوب · ${rd} جاهز · ${c} مكتتب`,
     process: 'معالجة',
-    interopTag: 'التكامل البرمجي',
-    m1Title: 'واجهة API المشتركة M1 (OpenAPI)',
-    m1Desc: 'عقد JSON بين M2 و M1 / مركز الاتصال / CRM ونقطة المؤشرات.',
-    viewJsonSpec: 'عرض عقد JSON',
-    kpiTag: 'مؤشرات القيادة الفورية',
+    renewalsTag: 'محفظة العقود',
+    renewalsTitle: 'طلبات تجديد العقود',
+    renewalsStats: (o, d) => `${o} قيد الانتظار · ${d} مكتمل`,
+    reviewRenewals: 'معالجة الطلبات',
+    syncTag: 'قاعدة العقود',
+    syncTitle: 'مزامنة العقود (CSV/Excel)',
+    syncDesc:
+      'استيراد تحديثات العقود مع التحقق من الجودة وإمكانية التراجع الآمن.',
+    openSync: 'فتح مركز المزامنة',
+    auditTag: 'التتبع والرقابة',
+    auditTitle: 'سجل التدقيق',
+    auditDesc:
+      'السجل الزمني الكامل لجميع الإجراءات المنفّذة من قبل مستشاري وإدارة GAM.',
+    openAudit: 'عرض السجل',
+    kpiTag: 'مؤشرات القيادة',
     kpiTitle: 'نشاط فضاء زبائن GAM',
-    kpiUsers: 'المستخدمون المسجلون',
-    kpiUsersSub: (c, p) => `زبائن GAM: ${c} · المهتمون: ${p}`,
+    kpiUsers: 'حسابات المستخدمين',
+    kpiUsersSub: (c, p) => `زبائن موثّقون: ${c} · مهتمون: ${p}`,
     kpiComplaints: 'تذاكر الشكاوى',
     kpiComplaintsSub: (o, t) => `مفتوحة: ${o} · معالجة: ${t}`,
     kpiAvgHours: 'متوسط مدة المعالجة',
-    kpiAvgHoursSub: 'محسوبة على الشكاوى المحلولة والمغلقة',
+    kpiAvgHoursSub: 'الشكاوى المحلولة والمغلقة',
     hoursUnit: 'سا',
-    kpiQuotes: 'مسار عروض الأسعار',
+    kpiQuotes: 'طلبات عروض الأسعار',
     kpiQuotesSub: (r, rd, c) => `مطلوب: ${r} · جاهز: ${rd} · مكتتب: ${c}`,
-    kpiPolicies: 'عقود GAM المستوردة',
-    kpiPoliciesSub: (l) => `مرتبطة بحساب: ${l}`,
+    kpiPolicies: 'عقود GAM',
+    kpiPoliciesSub: (l) => `مرتبطة بحساب زبون: ${l}`,
     kpiPreDecl: 'التصريحات المسبقة والوثائق',
     kpiPreDeclSub: (a, p) => `معتمدة: ${a} · قيد الانتظار: ${p}`,
-    kpiClaims: 'الحوادث المتابَعة',
-    kpiClaimsSub: (a, c) => `نشطة: ${a} · مغلقة: ${c}`,
-    kpiPwa: 'تطبيق PWA وقياسات الجلسة',
-    kpiPwaStatus: 'البيان مفعّل',
-    kpiPwaSub:
-      'مدة الاتصال وعداد التثبيت جاهزان للربط مع أداة التحليلات المعتمدة من GAM.',
-    dqTag: 'مراقبة جودة قاعدة بيانات GAM (150 عقداً)',
-    dqTitle: 'شذوذات مكتشفة دون تعديل البيانات المصدرية',
-    dq1Title: 'حالة مصدرية «نشط» لكن التاريخ منتهي',
-    dq1Desc: 'يُصحح تلقائياً في واجهة الزبون إلى «منتهي الصلاحية».',
-    dq2Title: 'بيانات مركبة على عقد غير سيارات',
-    dq2Desc: 'تُستبعد تلقائياً من دفتر صيانة المركبة.',
-    dq3Title: 'عقود سيارات بدون رقم تسجيل',
-    dq3Desc: 'مؤشر عليها للاستكمال لدى الوكالة.',
-    dq4Title: 'تعارض الباقة / الفرع',
-    dq4Desc: 'مثال: باقة اصطدام / كل الأخطار على عقد سكن أو سفر.',
-    aiTag: 'دور الذكاء الاصطناعي · متوافق مع القانونين 18-07 و 25-11',
-    aiTitle: 'بوابة الذكاء الاصطناعي الخاصة وخارطة طريق الرؤية (CNN)',
-    ai1Lead: '1. مفعّل اليوم — مساعد GAM:',
-    ai1Body:
-      'أداة للزبائن متصلة بـ /api/assistant مع إخفاء تلقائي للبيانات الشخصية (البريد، الهاتف، رقم العقد، رقم التسجيل) وإجابات موثّقة حول إجراءات GAM (دون قرارات تسعير أو قرارات قانونية مستقلة).',
-    ai2Lead: '2. خارطة الطريق المقترحة — التحليل البصري CNN:',
-    ai2Body:
-      'تصنيف خطورة الأضرار من صور متعددة الزوايا عند التصريح المسبق لتحديد الأولوية لدى خبراء GAM (رهن موافقة GAM وبيانات مجهّلة الهوية).',
-    m1BoxTag: 'واجهة API المشتركة M2 ↔ M1 / مركز الاتصال / CRM',
-    m1BoxTitle: 'نقاط التكامل جاهزة',
-    m1SpecDesc:
-      'عقد OpenAPI 3.1 كامل (المخططات، الأمان، وروابط التصريح المسبق وعروض الأسعار والمزامنة).',
-    m1SummaryDesc:
-      'مؤشرات مجمّعة محمية بصلاحية الموظف أو الترويسة x-gam-integration-key.',
-    openSpec: 'فتح مواصفة OpenAPI',
-    testSummary: 'اختبار /api/v1/m1/summary',
+    kpiClaims: 'الحوادث النشطة',
+    kpiClaimsSub: (a, c) => `جارية: ${a} · مغلقة: ${c}`,
+    kpiRenewals: 'التجديدات',
+    kpiRenewalsSub: (o, d) => `قيد المعالجة: ${o} · مكتملة: ${d}`,
+    funnelTag: 'الأداء التجاري',
+    funnelTitle: 'مسار تحويل عروض الأسعار',
+    funnelRequested: 'إجمالي الطلبات المستلمة',
+    funnelReady: 'العروض المرسلة للزبائن',
+    funnelConverted: 'العقود المكتتبة',
   },
 }
 
@@ -337,13 +317,22 @@ async function logout() {
   redirect('/login')
 }
 
-export default async function StaffDashboardPage() {
+export default async function StaffDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string }>
+}) {
   await io()
+
+  const { period } = await searchParams
+  const periodDays =
+    period === '7' ? 7 : period === '30' ? 30 : period === '90' ? 90 : null
 
   const supabase = await createClient()
   const locale = await getServerLocale()
   const t = (key: string) => tKey(locale, key)
   const ui = UI[locale]
+  const dateLocale = getDateLocale(locale)
 
   const {
     data: { user },
@@ -360,13 +349,21 @@ export default async function StaffDashboardPage() {
     redirect('/dashboard')
   }
 
-  const { data: metricsData } = await supabase.rpc('get_admin_dashboard_metrics')
+  const { data: metricsData } = await supabase.rpc(
+    'get_admin_dashboard_metrics',
+    { p_days: periodDays }
+  )
   const metrics = metricsData as AdminMetrics | null
+
+  const quotesTotal = Math.max(1, metrics?.quotes.total ?? 0)
+  const readyOrConverted =
+    (metrics?.quotes.ready ?? 0) + (metrics?.quotes.converted ?? 0)
+  const convertedCount = metrics?.quotes.converted ?? 0
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
       <header className="border-b border-[#DCE4DC] bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center bg-[#176B3A] text-sm font-black text-white">
               GAM
@@ -399,19 +396,26 @@ export default async function StaffDashboardPage() {
         <div className="h-1 bg-[#176B3A]" />
       </header>
 
-      <div className="mx-auto max-w-7xl space-y-10 px-6 py-10">
+      <div className="mx-auto max-w-7xl space-y-10 px-5 py-9 sm:px-6">
+        {/* Management Modules */}
         <section>
           <h2 className="text-lg font-bold text-[#174B2D]">
             {t('staff.modules')}
           </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Link
               href="/staff/complaints"
-              className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
             >
-              <p className="text-xs font-bold uppercase text-[#6D963F]">
-                {ui.ticketingTag}
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.ticketingTag}
+                </p>
+                <MessageSquare
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
               <h3 className="mt-2 font-bold text-[#174B2D]">
                 {ui.complaintsTitle}
               </h3>
@@ -432,11 +436,17 @@ export default async function StaffDashboardPage() {
 
             <Link
               href="/staff/pre-declarations"
-              className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
             >
-              <p className="text-xs font-bold uppercase text-[#6D963F]">
-                {ui.claimsDocsTag}
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.claimsDocsTag}
+                </p>
+                <FileWarning
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
               <h3 className="mt-2 font-bold text-[#174B2D]">
                 {ui.preDeclTitle}
               </h3>
@@ -457,11 +467,17 @@ export default async function StaffDashboardPage() {
 
             <Link
               href="/staff/quotes"
-              className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
             >
-              <p className="text-xs font-bold uppercase text-[#6D963F]">
-                {ui.commercialTag}
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.commercialTag}
+                </p>
+                <Calculator
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
               <h3 className="mt-2 font-bold text-[#174B2D]">
                 {ui.quotesTitle}
               </h3>
@@ -481,34 +497,130 @@ export default async function StaffDashboardPage() {
               </span>
             </Link>
 
-            <a
-              href="/api/v1/m1/spec"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+            <Link
+              href="/staff/renewals"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
             >
-              <p className="text-xs font-bold uppercase text-[#6D963F]">
-                {ui.interopTag}
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.renewalsTag}
+                </p>
+                <RefreshCw
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h3 className="mt-2 font-bold text-[#174B2D]">
+                {ui.renewalsTitle}
+              </h3>
+              <p className="mt-1 text-xs text-[#718075]">
+                {ui.renewalsStats(
+                  metrics?.renewals?.open ?? 0,
+                  metrics?.renewals?.completed ?? 0
+                )}
               </p>
-              <h3 className="mt-2 font-bold text-[#174B2D]">{ui.m1Title}</h3>
-              <p className="mt-1 text-xs text-[#718075]">{ui.m1Desc}</p>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
-                <span>{ui.viewJsonSpec}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{ui.reviewRenewals}</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 rtl:rotate-180"
+                  aria-hidden="true"
+                />
               </span>
-            </a>
+            </Link>
+
+            <Link
+              href="/staff/sync"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.syncTag}
+                </p>
+                <Database
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h3 className="mt-2 font-bold text-[#174B2D]">{ui.syncTitle}</h3>
+              <p className="mt-1 text-xs text-[#718075]">{ui.syncDesc}</p>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
+                <span>{ui.openSync}</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 rtl:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </Link>
+
+            <Link
+              href="/staff/audit"
+              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-[#6D963F]">
+                  {ui.auditTag}
+                </p>
+                <History
+                  className="h-4 w-4 text-[#176B3A]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h3 className="mt-2 font-bold text-[#174B2D]">{ui.auditTitle}</h3>
+              <p className="mt-1 text-xs text-[#718075]">{ui.auditDesc}</p>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
+                <span>{ui.openAudit}</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 rtl:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </Link>
           </div>
         </section>
 
+        {/* Core Platform KPIs with Date Filter */}
         {metrics && (
           <section>
-            <div className="mb-4">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-                {ui.kpiTag}
-              </p>
-              <h2 className="mt-1 text-xl font-bold text-[#174B2D]">
-                {ui.kpiTitle}
-              </h2>
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
+                  {ui.kpiTag}
+                </p>
+                <h2 className="mt-1 text-xl font-bold text-[#174B2D]">
+                  {ui.kpiTitle}
+                </h2>
+                {metrics.generated_at && (
+                  <p className="mt-1 text-xs text-[#89958C]">
+                    {ui.updatedAt(
+                      new Date(metrics.generated_at).toLocaleString(dateLocale)
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <div className="inline-flex border border-[#DCE4DC] bg-white text-xs font-semibold">
+                {[
+                  { key: null, href: '/staff', label: ui.periodAll },
+                  { key: 7, href: '/staff?period=7', label: ui.period7 },
+                  { key: 30, href: '/staff?period=30', label: ui.period30 },
+                  { key: 90, href: '/staff?period=90', label: ui.period90 },
+                ].map((tab) => {
+                  const active = periodDays === tab.key
+                  return (
+                    <Link
+                      key={tab.label}
+                      href={tab.href}
+                      className={`px-3 py-2 transition ${
+                        active
+                          ? 'bg-[#176B3A] text-white'
+                          : 'text-[#435449] hover:bg-[#EDF5EC]'
+                      }`}
+                    >
+                      {tab.label}
+                    </Link>
+                  )
+                })}
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -612,128 +724,79 @@ export default async function StaffDashboardPage() {
 
               <div className="border border-[#DCE4DC] bg-white p-5">
                 <p className="text-xs font-semibold uppercase text-[#718075]">
-                  {ui.kpiPwa}
+                  {ui.kpiRenewals}
                 </p>
-                <p className="mt-2 text-lg font-bold text-[#174B2D]">
-                  {ui.kpiPwaStatus}
+                <p className="mt-2 text-3xl font-black text-[#176B3A]">
+                  {metrics.renewals?.total ?? 0}
                 </p>
-                <p className="mt-2 text-xs text-[#718075]">{ui.kpiPwaSub}</p>
+                <p className="mt-2 text-xs text-[#59685E]">
+                  {ui.kpiRenewalsSub(
+                    metrics.renewals?.open ?? 0,
+                    metrics.renewals?.completed ?? 0
+                  )}
+                </p>
               </div>
             </div>
           </section>
         )}
 
+        {/* Quote Conversion Funnel */}
         {metrics && (
           <section className="border border-[#DCE4DC] bg-white p-6">
-            <div className="border-b border-[#E5EBE5] pb-4">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-                {ui.dqTag}
-              </p>
-              <h2 className="mt-1 text-xl font-bold text-[#174B2D]">
-                {ui.dqTitle}
-              </h2>
+            <div className="flex items-center justify-between border-b border-[#E5EBE5] pb-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
+                  {ui.funnelTag}
+                </p>
+                <h2 className="mt-1 text-lg font-bold text-[#174B2D]">
+                  {ui.funnelTitle}
+                </h2>
+              </div>
+              <ClipboardList
+                className="h-5 w-5 text-[#176B3A]"
+                aria-hidden="true"
+              />
             </div>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="border border-amber-200 bg-amber-50 p-4">
-                <p className="text-2xl font-black text-amber-800">
-                  {metrics.data_quality.active_but_expired}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-amber-900">
-                  {ui.dq1Title}
-                </p>
-                <p className="mt-1 text-[11px] text-amber-800">{ui.dq1Desc}</p>
-              </div>
-
-              <div className="border border-amber-200 bg-amber-50 p-4">
-                <p className="text-2xl font-black text-amber-800">
-                  {metrics.data_quality.vehicle_on_non_auto}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-amber-900">
-                  {ui.dq2Title}
-                </p>
-                <p className="mt-1 text-[11px] text-amber-800">{ui.dq2Desc}</p>
-              </div>
-
-              <div className="border border-amber-200 bg-amber-50 p-4">
-                <p className="text-2xl font-black text-amber-800">
-                  {metrics.data_quality.missing_vehicle_on_auto}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-amber-900">
-                  {ui.dq3Title}
-                </p>
-                <p className="mt-1 text-[11px] text-amber-800">{ui.dq3Desc}</p>
-              </div>
-
-              <div className="border border-amber-200 bg-amber-50 p-4">
-                <p className="text-2xl font-black text-amber-800">
-                  {metrics.data_quality.pack_contract_mismatch}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-amber-900">
-                  {ui.dq4Title}
-                </p>
-                <p className="mt-1 text-[11px] text-amber-800">{ui.dq4Desc}</p>
-              </div>
+            <div className="mt-5 space-y-4">
+              {[
+                {
+                  label: ui.funnelRequested,
+                  count: metrics.quotes.total,
+                  pct: metrics.quotes.total > 0 ? 100 : 0,
+                  barCls: 'bg-[#176B3A]',
+                },
+                {
+                  label: ui.funnelReady,
+                  count: readyOrConverted,
+                  pct: Math.round((readyOrConverted / quotesTotal) * 100),
+                  barCls: 'bg-[#6E9E3E]',
+                },
+                {
+                  label: ui.funnelConverted,
+                  count: convertedCount,
+                  pct: Math.round((convertedCount / quotesTotal) * 100),
+                  barCls: 'bg-[#E7C85B]',
+                },
+              ].map((step) => (
+                <div key={step.label}>
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#174B2D]">
+                    <span>{step.label}</span>
+                    <span>
+                      {step.count} ({step.pct}%)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full bg-[#EDF1EC]">
+                    <div
+                      className={`h-full ${step.barCls}`}
+                      style={{ width: `${Math.min(100, step.pct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         )}
-
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="border border-[#DCE4DC] bg-white p-6">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-              {ui.aiTag}
-            </p>
-            <h2 className="mt-2 text-lg font-bold text-[#174B2D]">
-              {ui.aiTitle}
-            </h2>
-            <ul className="mt-4 space-y-2 text-xs leading-6 text-[#59685E]">
-              <li>
-                <strong>{ui.ai1Lead}</strong> {ui.ai1Body}
-              </li>
-              <li>
-                <strong>{ui.ai2Lead}</strong> {ui.ai2Body}
-              </li>
-            </ul>
-          </div>
-
-          <div className="border border-[#DCE4DC] bg-white p-6">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-              {ui.m1BoxTag}
-            </p>
-            <h2 className="mt-2 text-lg font-bold text-[#174B2D]">
-              {ui.m1BoxTitle}
-            </h2>
-            <ul className="mt-4 space-y-2 text-xs leading-6 text-[#59685E]">
-              <li>
-                <code dir="ltr">GET /api/v1/m1/spec</code> — {ui.m1SpecDesc}
-              </li>
-              <li>
-                <code dir="ltr">GET /api/v1/m1/summary</code> —{' '}
-                {ui.m1SummaryDesc}
-              </li>
-            </ul>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <a
-                href="/api/v1/m1/spec"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 border border-[#176B3A] px-3.5 py-2 text-xs font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
-              >
-                <span>{ui.openSpec}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-              <a
-                href="/api/v1/m1/summary"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 bg-[#176B3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#174B2D]"
-              >
-                <span>{ui.testSummary}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-        </section>
       </div>
     </main>
   )

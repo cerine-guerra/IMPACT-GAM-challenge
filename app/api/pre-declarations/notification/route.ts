@@ -3,6 +3,10 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeLocale, type Locale } from '@/lib/translations'
+import {
+  checkRateLimit,
+  verifySameOrigin,
+} from '@/lib/api-security'
 
 const PRE_ERR: Record<Locale, Record<string, string>> = {
   fr: {
@@ -62,6 +66,10 @@ export async function POST(request: Request) {
   const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
   const m = PRE_ERR[locale]
 
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: m.auth }, { status: 403 })
+  }
+
   try {
     const supabase = await createClient()
 
@@ -72,6 +80,11 @@ export async function POST(request: Request) {
 
     if (authError || !user) {
       return NextResponse.json({ error: m.auth }, { status: 401 })
+    }
+
+    const rl = checkRateLimit(`predecl-notif:${user.id}`, 10, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: m.sendFail }, { status: 429 })
     }
 
     const body = await request.json().catch(() => null)

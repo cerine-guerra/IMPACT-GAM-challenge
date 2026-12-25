@@ -77,6 +77,13 @@ export default function QuoteStatusControls({
     })
     setSaving(false)
     if (!error) {
+      if (status === 'ready') {
+        fetch('/api/quotes/notification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quoteId }),
+        }).catch(() => {})
+      }
       setMsg(c.updated)
       router.refresh()
     }

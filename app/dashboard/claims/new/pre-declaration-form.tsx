@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, MapPin, Phone } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -30,11 +30,66 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
   const [incidentDate, setIncidentDate] = useState('')
   const [incidentLocation, setIncidentLocation] = useState('')
   const [comments, setComments] = useState('')
+  const [draftRestored, setDraftRestored] = useState(false)
 
   const [loading, setLoading] = useState(false)
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [reference, setReference] = useState('')
+
+  const DRAFT_KEY = 'impact-gam-predecl-draft-v1'
+
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY)
+        if (!raw) return
+        const parsed = JSON.parse(raw) as {
+          policyNumber?: string
+          incidentDate?: string
+          incidentLocation?: string
+          comments?: string
+        }
+        if (
+          parsed.policyNumber &&
+          policies.some((p) => p.policy_number === parsed.policyNumber)
+        ) {
+          setPolicyNumber(parsed.policyNumber)
+        }
+        if (parsed.incidentDate) setIncidentDate(parsed.incidentDate)
+        if (parsed.incidentLocation) setIncidentLocation(parsed.incidentLocation)
+        if (parsed.comments) setComments(parsed.comments)
+        if (parsed.incidentDate || parsed.incidentLocation || parsed.comments) {
+          setDraftRestored(true)
+        }
+      } catch {
+        // Ignore malformed draft
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [policies])
+
+  useEffect(() => {
+    if (reference) return
+    if (!incidentDate && !incidentLocation && !comments) return
+    try {
+      window.localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          policyNumber,
+          incidentDate,
+          incidentLocation,
+          comments,
+        })
+      )
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [policyNumber, incidentDate, incidentLocation, comments, reference])
 
   const [notificationStatus, setNotificationStatus] = useState<
     'sending' | 'sent' | 'failed' | null
@@ -126,6 +181,12 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
     }
 
     const declarationId = data as string
+    try {
+      window.localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      // Ignore
+    }
+    setDraftRestored(false)
     setReference(declarationId)
     setNotificationStatus('sending')
 
@@ -245,6 +306,34 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
       onSubmit={handleSubmit}
       className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)] sm:p-8"
     >
+      {draftRestored && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-2.5 text-xs text-[#176B3A]">
+          <span>
+            {locale === 'ar'
+              ? 'تمت استعادة مسودة التصريح المحفوظة محلياً على جهازك.'
+              : locale === 'en'
+                ? 'Your locally saved offline draft has been restored.'
+                : 'Votre brouillon enregistré localement a été restauré.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              window.localStorage.removeItem(DRAFT_KEY)
+              setIncidentDate('')
+              setIncidentLocation('')
+              setComments('')
+              setDraftRestored(false)
+            }}
+            className="font-semibold underline"
+          >
+            {locale === 'ar'
+              ? 'مسح المسودة'
+              : locale === 'en'
+                ? 'Clear draft'
+                : 'Effacer'}
+          </button>
+        </div>
+      )}
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
           {t('claims.insuredInfo')}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Bot, Lock, RotateCcw, Send, X } from 'lucide-react'
 import { useLanguage } from '@/lib/i18n'
 import type { Locale } from '@/lib/translations'
@@ -54,6 +54,7 @@ export default function AssistantGamWidget() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [chatSessionKey, setChatSessionKey] = useState(0)
+  const msgSeqRef = useRef(0)
   // User-initiated conversation history (preserved across language switches)
   const [history, setHistory] = useState<ChatMessage[]>([])
 
@@ -77,8 +78,9 @@ export default function AssistantGamWidget() {
     const trimmed = questionText.trim()
     if (!trimmed || loading) return
 
+    msgSeqRef.current += 1
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${msgSeqRef.current}`,
       role: 'user',
       text: trimmed,
     }
@@ -97,19 +99,21 @@ export default function AssistantGamWidget() {
       const data = await response.json()
 
       if (!response.ok) {
+        msgSeqRef.current += 1
         setHistory((prev) => [
           ...prev,
           {
-            id: `e-${Date.now()}`,
+            id: `e-${msgSeqRef.current}`,
             role: 'assistant',
             text: data.error || t('common.loading'),
           },
         ])
       } else {
+        msgSeqRef.current += 1
         setHistory((prev) => [
           ...prev,
           {
-            id: `a-${Date.now()}`,
+            id: `a-${msgSeqRef.current}`,
             role: 'assistant',
             text: data.answer,
             sources: data.sources,
@@ -120,10 +124,11 @@ export default function AssistantGamWidget() {
         ])
       }
     } catch {
+      msgSeqRef.current += 1
       setHistory((prev) => [
         ...prev,
         {
-          id: `e-${Date.now()}`,
+          id: `e-${msgSeqRef.current}`,
           role: 'assistant',
           text:
             locale === 'ar'
