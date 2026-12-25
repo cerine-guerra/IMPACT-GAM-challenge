@@ -71,14 +71,12 @@ export function LanguageProvider({
     if (document.title !== targetTitle) {
       document.title = targetTitle
     }
-    const titleEl = document.querySelector('title')
-    if (!titleEl) return
     const observer = new MutationObserver(() => {
       if (document.title !== targetTitle) {
         document.title = targetTitle
       }
     })
-    observer.observe(titleEl, { childList: true, characterData: true, subtree: true })
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true })
     return () => observer.disconnect()
   }, [locale, pathname, hydrated])
 
