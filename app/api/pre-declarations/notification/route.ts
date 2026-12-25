@@ -1,6 +1,6 @@
-
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => {
@@ -18,7 +18,6 @@ function escapeHtml(value: string) {
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate the user
     const supabase = await createClient()
 
     const {
@@ -33,9 +32,8 @@ export async function POST(request: Request) {
       )
     }
 
-    // 2. Read the declaration reference
-    const body = await request.json()
-    const declarationId = body.declarationId
+    const body = await request.json().catch(() => null)
+    const declarationId = body?.declarationId
 
     if (
       typeof declarationId !== 'string' ||
@@ -49,13 +47,12 @@ export async function POST(request: Request) {
       )
     }
 
-    // 3. Retrieve only declarations belonging to this user
+    // Retrieve only declarations belonging to this user
     const { data: declarations, error: declarationError } =
       await supabase.rpc('get_my_pre_declarations')
 
     if (declarationError) {
       console.error('Declaration retrieval error:', declarationError)
-
       return NextResponse.json(
         { error: 'Could not retrieve the declaration.' },
         { status: 500 }
@@ -74,7 +71,25 @@ export async function POST(request: Request) {
       )
     }
 
-    // 4. Retrieve the authenticated customer's name
+    // Idempotency check: avoid duplicate email sends for the same declaration
+    const idempotencyKey = `pre-declaration-agency-${declarationId}`
+    const admin = createAdminClient()
+
+    const { data: existingLog } = await admin
+      .from('email_dispatch_logs')
+      .select('id, status')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle()
+
+    if (existingLog?.status === 'sent') {
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        message: 'Notification already dispatched for this pre-declaration.',
+        declarationId,
+      })
+    }
+
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('first_name, last_name')
@@ -88,7 +103,6 @@ export async function POST(request: Request) {
       )
     }
 
-    // 5. Read Mailjet configuration
     const apiKey = process.env.MAILJET_API_KEY
     const secretKey = process.env.MAILJET_SECRET_KEY
     const fromEmail = process.env.MAILJET_FROM_EMAIL
@@ -102,7 +116,6 @@ export async function POST(request: Request) {
       )
     }
 
-    // 6. Prepare the email
     const fullName = `${profile.first_name} ${profile.last_name}`
     const comments = declaration.comments || 'Aucun commentaire'
     const agency = declaration.agency_name || 'Non renseignée'
@@ -151,49 +164,79 @@ Commentaires : ${comments}
 Cette pré-déclaration ne constitue pas une déclaration officielle de sinistre.
     `
 
-    // 7. Send through Mailjet
-    const credentials = Buffer.from(
-      `${apiKey}:${secretKey}`
-    ).toString('base64')
+    const credentials = Buffer.from(`${apiKey}:${secretKey}`).toString('base64')
 
-    const mailjetResponse = await fetch(
-      'https://api.mailjet.com/v3.1/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${credentials}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          Messages: [
-            {
-              From: {
-                Email: fromEmail,
-                Name: fromName,
-              },
-              To: [{ Email: toEmail }],
-              Subject: `Impact GAM - Pré-déclaration ${declaration.declaration_id}`,
-              TextPart: textPart,
-              HTMLPart: html,
-            },
-          ],
-        }),
-      }
-    )
+    const mailjetResponse = await fetch('https://api.mailjet.com/v3.1/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${credentials}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        Messages: [
+          {
+            From: { Email: fromEmail, Name: fromName },
+            To: [{ Email: toEmail }],
+            Subject: `Impact GAM - Pré-déclaration ${declaration.declaration_id}`,
+            TextPart: textPart,
+            HTMLPart: html,
+          },
+        ],
+      }),
+    })
 
     const result = await mailjetResponse.json()
 
-    if (
-      !mailjetResponse.ok ||
-      result?.Messages?.[0]?.Status !== 'success'
-    ) {
+    if (!mailjetResponse.ok || result?.Messages?.[0]?.Status !== 'success') {
       console.error('Mailjet error:', result)
 
+      await admin.from('email_dispatch_logs').upsert(
+        {
+          idempotency_key: idempotencyKey,
+          event_type: 'pre_declaration_agency',
+          recipient_email: toEmail,
+          status: 'failed',
+          provider_response: JSON.stringify(result).slice(0, 1000),
+        },
+        { onConflict: 'idempotency_key' }
+      )
+
       return NextResponse.json(
-        { error: 'The declaration was saved, but the email could not be sent.' },
+        {
+          error:
+            'The declaration was saved, but the email could not be sent.',
+        },
         { status: 502 }
       )
     }
+
+    // Record email sent timestamp & dispatch log + in-app notification
+    await supabase.rpc('mark_pre_declaration_email_sent', {
+      p_declaration_id: declarationId,
+    })
+
+    await admin.from('email_dispatch_logs').upsert(
+      {
+        idempotency_key: idempotencyKey,
+        event_type: 'pre_declaration_agency',
+        recipient_email: toEmail,
+        status: 'sent',
+        provider_response: 'accepted',
+      },
+      { onConflict: 'idempotency_key' }
+    )
+
+    await admin.from('notifications').upsert(
+      {
+        user_id: user.id,
+        type: 'pre_declaration',
+        title: `Pré-déclaration enregistrée (${declaration.policy_number})`,
+        body: `Votre pré-déclaration a été transmise à ${agency}. N’oubliez pas de vous présenter en agence sous 6 jours ouvrables.`,
+        link: '/dashboard/claims',
+        idempotency_key: `notif-predecl-${declarationId}`,
+      },
+      { onConflict: 'idempotency_key' }
+    )
 
     return NextResponse.json({
       success: true,
@@ -202,7 +245,6 @@ Cette pré-déclaration ne constitue pas une déclaration officielle de sinistre
     })
   } catch (error) {
     console.error('Pre-declaration notification error:', error)
-
     return NextResponse.json(
       { error: 'An unexpected error occurred while sending the notification.' },
       { status: 500 }

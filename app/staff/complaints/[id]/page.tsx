@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import StaffReplyForm from './staff-reply-form'
 import StaffStatusForm from './staff-status-form'
+import StaffAttachmentUpload from './staff-attachment-upload'
 
 export const instant = false
 
@@ -274,6 +275,10 @@ export default async function StaffComplaintDetailsPage({
               ))}
             </div>
           )}
+
+          {complaint.status !== 'closed' && (
+            <StaffAttachmentUpload complaintId={complaint.id} />
+          )}
         </section>
 
         {complaint.status !== 'closed' && (
@@ -325,6 +330,10 @@ export default async function StaffComplaintDetailsPage({
                 </div>
               ))}
             </div>
+          )}
+
+          {complaint.status !== 'closed' && (
+            <StaffAttachmentUpload complaintId={complaint.id} />
           )}
         </section>
 

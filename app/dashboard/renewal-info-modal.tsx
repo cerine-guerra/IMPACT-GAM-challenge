@@ -3,6 +3,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 
 type RenewalInfoModalProps = {
   policyNumber: string
@@ -28,31 +29,31 @@ export default function RenewalInfoModal({
         onClick={() => setIsOpen(true)}
         className="text-sm font-semibold text-[#176B3A] underline underline-offset-4 hover:text-[#174B2D]"
       >
-        Informations sur le renouvellement
+        Informations sur le renouvellement →
       </button>
 
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#10251A]/60 p-4"
           onClick={() => setIsOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="renewal-modal-title"
-            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-2xl"
+            className="w-full max-w-lg border border-[#DCE4DC] bg-white p-6 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5EBE5] pb-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#6E9E3E]">
-                  GAM Assurance
+                <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
+                  GAM Assurance · Renouvellement
                 </p>
                 <h2
                   id="renewal-modal-title"
-                  className="mt-1 text-xl font-bold text-gray-900"
+                  className="mt-1 text-xl font-bold text-[#174B2D]"
                 >
-                  Informations sur le renouvellement
+                  Renouveler votre contrat
                 </h2>
               </div>
 
@@ -60,49 +61,69 @@ export default function RenewalInfoModal({
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Fermer"
-                className="rounded-lg px-2 py-1 text-xl text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                className="px-2 py-1 text-xl text-[#718075] hover:text-[#174B2D]"
               >
                 ×
               </button>
             </div>
 
-            <div className="mt-5 space-y-3 rounded-lg bg-[#F4F6F2] p-4 text-sm">
-              <div>
-                <p className="text-gray-500">Numéro de police</p>
-                <p className="font-semibold text-gray-900">{policyNumber}</p>
+            <div className="mt-5 space-y-3 border border-[#E5EBE5] bg-[#F4F6F2] p-4 text-sm">
+              <div className="flex justify-between gap-4">
+                <span className="text-[#718075]">Numéro de police</span>
+                <span className="font-semibold text-[#174B2D]">{policyNumber}</span>
               </div>
 
-              <div>
-                <p className="text-gray-500">Date d'expiration</p>
-                <p className="font-semibold text-gray-900">
+              <div className="flex justify-between gap-4">
+                <span className="text-[#718075]">Date d'expiration</span>
+                <span className="font-semibold text-[#174B2D]">
                   {formattedExpiryDate}
-                </p>
+                </span>
               </div>
 
-              <div>
-                <p className="text-gray-500">Agence</p>
-                <p className="font-semibold text-gray-900">
+              <div className="flex justify-between gap-4">
+                <span className="text-[#718075]">Agence de suivi</span>
+                <span className="font-semibold text-[#174B2D]">
                   {agencyName || 'Agence non renseignée'}
-                </p>
+                </span>
               </div>
             </div>
 
-            <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm font-semibold text-amber-900">
-                À propos de votre renouvellement
+            <div className="mt-5 border-l-4 border-[#E7C85B] bg-[#FBF7E7] p-4">
+              <p className="text-sm leading-6 text-[#65551D]">
+                Bonjour, votre contrat arrive à expiration le{' '}
+                <strong>{formattedExpiryDate}</strong>. Si vous souhaitez
+                modifier vos garanties, cliquez sur <strong>Nouveau devis</strong>.
+                Si vous souhaitez garder le même contrat, cliquez sur{' '}
+                <strong>Mon agence</strong> pour localiser votre agence GAM.
               </p>
-              <p className="mt-2 text-sm leading-6 text-amber-800">
-                Pour connaître les modalités de renouvellement de votre
-                contrat, veuillez contacter votre agence GAM. Son équipe
-                pourra vous communiquer les démarches et les documents
-                nécessaires.
-              </p>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Link
+                href="/dashboard/quotes"
+                onClick={() => setIsOpen(false)}
+                className="inline-flex items-center justify-center bg-[#176B3A] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+              >
+                Nouveau devis
+              </Link>
+
+              <Link
+                href={
+                  agencyName
+                    ? `/dashboard/agencies?agency=${encodeURIComponent(agencyName)}`
+                    : '/dashboard/agencies'
+                }
+                onClick={() => setIsOpen(false)}
+                className="inline-flex items-center justify-center border border-[#176B3A] bg-white px-4 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+              >
+                Mon agence
+              </Link>
             </div>
 
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="mt-5 w-full rounded-lg bg-[#176B3A] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+              className="mt-3 w-full border border-[#D5DED6] bg-[#FAFBF9] px-4 py-2.5 text-xs font-semibold text-[#59685E] transition hover:bg-[#F4F6F2]"
             >
               Fermer
             </button>

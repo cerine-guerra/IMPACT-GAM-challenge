@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
+type AuthMode = 'otp' | 'password'
 type LoginStep = 'email' | 'otp'
 
 const inputClass =
@@ -17,81 +18,29 @@ const labelClass = 'text-sm font-medium text-[#26392D]'
 
 export default function LoginPage() {
   const supabase = createClient()
-    const router = useRouter()
+  const router = useRouter()
+
+  const [mode, setMode] = useState<AuthMode>('otp')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
   const [step, setStep] = useState<LoginStep>('email')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  // Request login OTP
-  async function requestOTP() {
-    setLoading(true)
-    setError('')
-    setMessage('')
-
-    const normalizedEmail = email.trim().toLowerCase()
-
-    const { error } = await supabase.auth.signInWithOtp({
-      email: normalizedEmail,
-      options: {
-        shouldCreateUser: false,
-      },
-    })
-
-    setLoading(false)
-
-    if (error) {
-      setError(error.message)
-      return
-    }
-
-    setEmail(normalizedEmail)
-    setStep('otp')
-    setMessage('Un code de vérification a été envoyé à votre adresse e-mail.')
-  }
-
-  // Submit email form
-  async function sendOTP(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    await requestOTP()
-  }
-
-
-  // Verify OTP
-  async function verifyOTP(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-
-    setLoading(true)
-    setError('')
-    setMessage('')
-
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
-      token: otp.trim(),
-      type: 'email',
-    })
-
-    if (error) {
-      setLoading(false)
-      setError('Code invalide ou expiré. Veuillez réessayer.')
-      return
-    }
-
-    // Check whether the authenticated user is staff or admin
-    const { data: isStaff, error: roleError } =
-      await supabase.rpc('is_staff')
-
-    setLoading(false)
+  async function redirectAfterLogin() {
+    const { data: isStaff, error: roleError } = await supabase.rpc('is_staff')
 
     if (roleError) {
       console.error('Staff role verification error:', roleError.message)
       setError('Impossible de vérifier vos autorisations. Veuillez réessayer.')
+      setLoading(false)
       return
     }
 
     setMessage('Connexion réussie ! Redirection en cours...')
+    setLoading(false)
 
     if (isStaff) {
       router.replace('/staff')
@@ -102,14 +51,86 @@ export default function LoginPage() {
     router.refresh()
   }
 
+  // Request login OTP
+  async function requestOTP() {
+    setLoading(true)
+    setError('')
+    setMessage('')
+
+    const normalizedEmail = email.trim().toLowerCase()
+
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email: normalizedEmail,
+      options: {
+        shouldCreateUser: false,
+      },
+    })
+
+    setLoading(false)
+
+    if (otpError) {
+      setError(otpError.message)
+      return
+    }
+
+    setEmail(normalizedEmail)
+    setStep('otp')
+    setMessage('Un code de vérification a été envoyé à votre adresse e-mail.')
+  }
+
+  async function sendOTP(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    await requestOTP()
+  }
+
+  async function verifyOTP(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+
+    setLoading(true)
+    setError('')
+    setMessage('')
+
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: otp.trim(),
+      type: 'email',
+    })
+
+    if (verifyError) {
+      setLoading(false)
+      setError('Code invalide ou expiré. Veuillez réessayer.')
+      return
+    }
+
+    await redirectAfterLogin()
+  }
+
+  async function loginWithPassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+
+    setLoading(true)
+    setError('')
+    setMessage('')
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    })
+
+    if (signInError) {
+      setLoading(false)
+      setError('Adresse e-mail ou mot de passe incorrect.')
+      return
+    }
+
+    await redirectAfterLogin()
+  }
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-
       {/* Top brand bar */}
       <header className="border-b border-[#E1E8E0] bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-
           <Link href="/" className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center bg-[#176B3A] text-sm font-black tracking-tight text-white">
               GAM
@@ -119,9 +140,7 @@ export default function LoginPage() {
               <p className="text-sm font-bold tracking-wide text-[#174B2D]">
                 IMPACT GAM
               </p>
-              <p className="text-xs text-[#718075]">
-                Espace client
-              </p>
+              <p className="text-xs text-[#718075]">Espace client</p>
             </div>
           </Link>
 
@@ -138,10 +157,8 @@ export default function LoginPage() {
 
       {/* Main content */}
       <div className="mx-auto grid min-h-[calc(100vh-77px)] max-w-7xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
-
         {/* Intro panel */}
         <section className="max-w-lg">
-
           <div className="mb-6 inline-flex items-center gap-2 border border-[#DCE8D9] bg-[#EAF2E8] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#24623B]">
             <span className="h-2 w-2 bg-[#77A943]" />
             Heureux de vous retrouver
@@ -153,19 +170,17 @@ export default function LoginPage() {
           </h1>
 
           <p className="mt-5 max-w-md text-base leading-7 text-[#59685E]">
-            Connectez-vous pour retrouver vos informations d’assurance,
-            accéder à vos services et suivre vos démarches.
+            Connectez-vous par code e-mail à 6 chiffres ou par mot de passe pour
+            retrouver vos contrats, sinistres, devis et réclamations.
           </p>
 
           <div className="mt-9 space-y-5">
-
             {[
-              ['01', 'Un accès personnel', 'Retrouvez votre espace en quelques étapes.'],
-              ['02', 'Vos informations', 'Consultez les informations liées à votre compte.'],
-              ['03', 'Vos démarches', 'Accédez aux fonctionnalités de votre espace client.'],
+              ['01', 'Un accès personnel', 'Retrouvez votre espace en quelques secondes.'],
+              ['02', 'Vos contrats et pièces', 'Consultez vos contrats, échéances et documents.'],
+              ['03', 'Vos démarches en ligne', 'Pré-déclarations, devis, réclamations et assistance.'],
             ].map(([number, title, description]) => (
               <div key={number} className="flex items-start gap-4">
-
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#D5E2D4] bg-white text-xs font-bold text-[#287044]">
                   {number}
                 </div>
@@ -174,14 +189,10 @@ export default function LoginPage() {
                   <p className="text-sm font-semibold text-[#26392D]">
                     {title}
                   </p>
-                  <p className="mt-1 text-sm text-[#718075]">
-                    {description}
-                  </p>
+                  <p className="mt-1 text-sm text-[#718075]">{description}</p>
                 </div>
-
               </div>
             ))}
-
           </div>
 
           <div className="mt-10 border-l-4 border-[#E7C85B] bg-[#FBF7E7] px-4 py-3">
@@ -189,36 +200,65 @@ export default function LoginPage() {
               Votre protection est notre engagement.
             </p>
           </div>
-
         </section>
 
         {/* Login card */}
         <section className="w-full max-w-xl justify-self-center border border-[#DCE4DC] bg-white shadow-[0_8px_30px_rgba(23,75,45,0.06)]">
-
           {/* Card heading */}
           <div className="border-b border-[#E5EBE5] px-6 py-6 sm:px-8">
-
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-              {step === 'email' ? 'Espace personnel' : 'Vérification'}
+              {mode === 'password'
+                ? 'Connexion par mot de passe'
+                : step === 'email'
+                  ? 'Espace personnel'
+                  : 'Vérification'}
             </p>
 
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#174B2D]">
-              {step === 'email'
+              {mode === 'password'
                 ? 'Connectez-vous à votre compte'
-                : 'Vérifiez votre adresse e-mail'}
+                : step === 'email'
+                  ? 'Connectez-vous à votre compte'
+                  : 'Vérifiez votre adresse e-mail'}
             </h2>
 
-            <p className="mt-2 text-sm leading-6 text-[#718075]">
-              {step === 'email'
-                ? 'Entrez votre adresse e-mail pour recevoir votre code de connexion.'
-                : 'Saisissez le code à 6 chiffres envoyé à votre adresse e-mail.'}
-            </p>
-
+            {/* Auth mode switch */}
+            <div className="mt-5 grid grid-cols-2 border border-[#DCE4DC] bg-[#F4F6F2] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('otp')
+                  setStep('email')
+                  setError('')
+                  setMessage('')
+                }}
+                className={`px-3 py-2 text-xs font-semibold transition ${
+                  mode === 'otp'
+                    ? 'bg-white text-[#174B2D] shadow-sm'
+                    : 'text-[#718075] hover:text-[#174B2D]'
+                }`}
+              >
+                Code e-mail (OTP)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('password')
+                  setError('')
+                  setMessage('')
+                }}
+                className={`px-3 py-2 text-xs font-semibold transition ${
+                  mode === 'password'
+                    ? 'bg-white text-[#174B2D] shadow-sm'
+                    : 'text-[#718075] hover:text-[#174B2D]'
+                }`}
+              >
+                Mot de passe
+              </button>
+            </div>
           </div>
 
           <div className="px-6 py-7 sm:px-8">
-
-            {/* Error */}
             {error && (
               <div
                 role="alert"
@@ -228,7 +268,6 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Information */}
             {message && (
               <div
                 role="status"
@@ -238,15 +277,56 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Email step */}
-            {step === 'email' && (
-              <form onSubmit={sendOTP} className="space-y-5">
+            {/* Password login form */}
+            {mode === 'password' && (
+              <form onSubmit={loginWithPassword} className="space-y-5">
+                <div>
+                  <label className={labelClass}>Adresse e-mail</label>
+                  <input
+                    className={inputClass}
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="exemple@email.com"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Adresse e-mail
-                  </label>
+                  <label className={labelClass}>Mot de passe</label>
+                  <input
+                    className={inputClass}
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Votre mot de passe"
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
 
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-[#176B3A] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#10552D] focus:outline-none focus:ring-2 focus:ring-[#176B3A] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loading ? 'Connexion en cours...' : 'Se connecter'}
+                  {!loading && <span className="ml-2">→</span>}
+                </button>
+
+                <p className="text-center text-xs leading-5 text-[#89958C]">
+                  Vous pouvez également utiliser la connexion par code e-mail à
+                  6 chiffres (OTP).
+                </p>
+              </form>
+            )}
+
+            {/* OTP Email step */}
+            {mode === 'otp' && step === 'email' && (
+              <form onSubmit={sendOTP} className="space-y-5">
+                <div>
+                  <label className={labelClass}>Adresse e-mail</label>
                   <input
                     className={inputClass}
                     type="email"
@@ -268,31 +348,24 @@ export default function LoginPage() {
                 </button>
 
                 <p className="text-center text-xs leading-5 text-[#89958C]">
-                  Un code de vérification sera envoyé à votre adresse e-mail.
+                  Un code de vérification à 6 chiffres sera envoyé à votre
+                  adresse e-mail.
                 </p>
-
               </form>
             )}
 
-            {/* OTP step */}
-            {step === 'otp' && (
+            {/* OTP verification step */}
+            {mode === 'otp' && step === 'otp' && (
               <form onSubmit={verifyOTP} className="space-y-5">
-
                 <div className="border border-[#E1E9DF] bg-[#F6F9F4] px-4 py-3">
-                  <p className="text-xs text-[#718075]">
-                    Code envoyé à
-                  </p>
-
+                  <p className="text-xs text-[#718075]">Code envoyé à</p>
                   <p className="mt-1 break-all text-sm font-semibold text-[#174B2D]">
                     {email}
                   </p>
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Code de vérification
-                  </label>
-
+                  <label className={labelClass}>Code de vérification</label>
                   <input
                     className={`${inputClass} text-center text-2xl font-bold tracking-[0.45em]`}
                     type="text"
@@ -306,7 +379,6 @@ export default function LoginPage() {
                     placeholder="••••••"
                     required
                   />
-
                   <p className="mt-2 text-xs text-[#89958C]">
                     Entrez les 6 chiffres reçus par e-mail.
                   </p>
@@ -321,7 +393,6 @@ export default function LoginPage() {
                 </button>
 
                 <div className="flex flex-col items-center gap-3 text-sm">
-
                   <button
                     type="button"
                     onClick={requestOTP}
@@ -343,11 +414,9 @@ export default function LoginPage() {
                   >
                     Modifier mon adresse e-mail
                   </button>
-
                 </div>
               </form>
             )}
-
           </div>
 
           {/* Card footer */}
@@ -362,7 +431,6 @@ export default function LoginPage() {
               </Link>
             </p>
           </div>
-
         </section>
       </div>
     </main>
