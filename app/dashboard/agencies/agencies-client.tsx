@@ -1,6 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { ExternalLink, MapPin, Navigation, Phone } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n'
 import {
   AUTOQUAL_INFO,
   EMERGENCY_NUMBERS,
@@ -29,6 +31,7 @@ export default function AgenciesClient({
 }: {
   initialAgencyFilter?: string
 }) {
+  const { t } = useLanguage()
   const [wilayaFilter, setWilayaFilter] = useState('')
   const [searchQuery, setSearchQuery] = useState(initialAgencyFilter || '')
   const [userCoords, setUserCoords] = useState<{
@@ -120,9 +123,10 @@ export default function AgenciesClient({
           <button
             type="button"
             onClick={locateNearest}
-            className="bg-[#176B3A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+            className="inline-flex min-h-[44px] items-center gap-2 bg-[#176B3A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
           >
-            📍 Trouver l’agence la plus proche
+            <Navigation className="h-4 w-4" aria-hidden="true" />
+            <span>{t('agencies.locateBtn')}</span>
           </button>
         </div>
 
@@ -196,17 +200,20 @@ export default function AgenciesClient({
               <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E5EBE5] pt-3">
                 <a
                   href={`tel:${agency.phone.replace(/\s+/g, '')}`}
-                  className="bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D]"
                 >
-                  Appeler ({agency.phone})
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{agency.phone}</span>
                 </a>
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${agency.lat},${agency.lng}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="border border-[#176B3A] bg-white px-3 py-1.5 text-xs font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#176B3A] bg-white px-3 py-1.5 text-xs font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
                 >
-                  Itinéraire ↗
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Itinéraire</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               </div>
             </article>
@@ -231,9 +238,10 @@ export default function AgenciesClient({
             <div className="mt-5 flex flex-wrap gap-3">
               <a
                 href={`tel:${ROADSIDE_ASSISTANCE.phone.replace(/\s+/g, '')}`}
-                className="bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+                className="inline-flex min-h-[44px] items-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
               >
-                📞 Appeler le dépannage ({ROADSIDE_ASSISTANCE.phone})
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                <span>Appeler le dépannage ({ROADSIDE_ASSISTANCE.phone})</span>
               </a>
             </div>
           </div>
@@ -254,9 +262,10 @@ export default function AgenciesClient({
             <div className="mt-5 flex flex-wrap gap-3">
               <a
                 href={`tel:${AUTOQUAL_INFO.phone.replace(/\s+/g, '')}`}
-                className="bg-[#176B3A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#174B2D]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 bg-[#176B3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#174B2D]"
               >
-                📞 Appeler AUTOQUAL ({AUTOQUAL_INFO.phone})
+                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Appeler AUTOQUAL ({AUTOQUAL_INFO.phone})</span>
               </a>
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${AUTOQUAL_INFO.lat},${AUTOQUAL_INFO.lng}`}
@@ -321,9 +330,10 @@ export default function AgenciesClient({
               </p>
               <a
                 href={`tel:${activeHomeOption.phone.replace(/\s+/g, '')}`}
-                className="mt-4 inline-flex items-center bg-[#176B3A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#174B2D]"
+                className="mt-4 inline-flex min-h-[42px] items-center gap-2 bg-[#176B3A] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#174B2D]"
               >
-                📞 Appeler directement : {activeHomeOption.phone}
+                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Appeler directement : {activeHomeOption.phone}</span>
               </a>
             </div>
           )}

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 export type VehicleLogbookEntry = {
@@ -128,17 +129,22 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
 
           {techDaysLeft !== null && (
             <span
-              className={`border px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold ${
                 techDaysLeft <= 15
                   ? 'border-amber-300 bg-amber-50 text-amber-800'
                   : 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]'
               }`}
             >
-              {techDaysLeft < 0
-                ? `Contrôle technique expiré (${Math.abs(techDaysLeft)}j)`
-                : techDaysLeft <= 15
-                  ? `⚠️ Contrôle technique dans ${techDaysLeft} jour(s)`
-                  : `Contrôle technique valide (${techDaysLeft}j)`}
+              {techDaysLeft <= 15 && (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {techDaysLeft < 0
+                  ? `Contrôle technique expiré (${Math.abs(techDaysLeft)}j)`
+                  : techDaysLeft <= 15
+                    ? `Contrôle technique dans ${techDaysLeft} jour(s)`
+                    : `Contrôle technique valide (${techDaysLeft}j)`}
+              </span>
             </span>
           )}
         </div>
@@ -150,8 +156,9 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
         </div>
       )}
       {message && (
-        <div className="mt-4 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
-          ✓ {message}
+        <div className="mt-4 flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{message}</span>
         </div>
       )}
 

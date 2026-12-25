@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
+import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import LanguageSwitcher from '@/components/language-switcher'
 
 const LegalDocumentViewer = dynamic(
   () => import('@/components/legal-document-viewer'),
@@ -326,12 +328,15 @@ export default function RegisterPage() {
             </div>
           </Link>
 
-          <Link
-            href="/login"
-            className="text-sm font-semibold text-[#287044] transition hover:text-[#174B2D]"
-          >
-            Se connecter
-          </Link>
+          <div className="flex items-center gap-3">
+            <LanguageSwitcher />
+            <Link
+              href="/login"
+              className="text-xs font-semibold text-[#287044] transition hover:text-[#174B2D] sm:text-sm"
+            >
+              Se connecter
+            </Link>
+          </div>
         </div>
 
         <div className="h-1 bg-[#176B3A]" />
@@ -786,8 +791,8 @@ export default function RegisterPage() {
                 {/* STEP 5: Success */}
                 {step === 'success' && (
                   <div className="py-5 text-center">
-                    <div className="mx-auto flex h-16 w-16 items-center justify-center border border-[#D5E6D5] bg-[#EFF7ED] text-3xl text-[#267747]">
-                      ✓
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center border border-[#D5E6D5] bg-[#EFF7ED] text-[#267747]">
+                      <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
                     </div>
 
                     <h3 className="mt-5 text-lg font-bold text-[#174B2D]">
@@ -835,8 +840,8 @@ export default function RegisterPage() {
             aria-labelledby="consent-title"
             className="w-full max-w-md border border-[#DCE4DC] bg-white p-6 shadow-2xl"
           >
-            <div className="mb-4 flex h-12 w-12 items-center justify-center border border-[#D5E6D5] bg-[#EFF7ED] text-xl text-[#267747]">
-              ✓
+            <div className="mb-4 flex h-12 w-12 items-center justify-center border border-[#D5E6D5] bg-[#EFF7ED] text-[#267747]">
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
 
             <h3 id="consent-title" className="text-xl font-bold text-[#174B2D]">

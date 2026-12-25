@@ -1,24 +1,26 @@
-/* eslint-disable react/no-unescaped-entities */
-
 'use client'
 
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import Link from 'next/link'
+import { ArrowRight, KeyRound, Mail } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import { useLanguage } from '@/lib/i18n'
+import LanguageSwitcher from '@/components/language-switcher'
 
 type AuthMode = 'otp' | 'password'
 type LoginStep = 'email' | 'otp'
 
 const inputClass =
-  'mt-1.5 w-full border border-[#D5DED6] bg-white px-3.5 py-3 text-sm text-[#17251C] placeholder:text-[#89958C] outline-none transition focus:border-[#267747] focus:ring-2 focus:ring-[#267747]/15'
+  'mt-1.5 min-h-[44px] w-full border border-[#D5DED6] bg-white px-3.5 py-3 text-sm text-[#17251C] placeholder:text-[#89958C] outline-none transition focus:border-[#267747] focus:ring-2 focus:ring-[#267747]/15'
 
 const labelClass = 'text-sm font-medium text-[#26392D]'
 
 export default function LoginPage() {
   const supabase = createClient()
   const router = useRouter()
+  const { t } = useLanguage()
 
   const [mode, setMode] = useState<AuthMode>('otp')
   const [email, setEmail] = useState('')
@@ -51,7 +53,6 @@ export default function LoginPage() {
     router.refresh()
   }
 
-  // Request login OTP
   async function requestOTP() {
     setLoading(true)
     setError('')
@@ -61,9 +62,7 @@ export default function LoginPage() {
 
     const { error: otpError } = await supabase.auth.signInWithOtp({
       email: normalizedEmail,
-      options: {
-        shouldCreateUser: false,
-      },
+      options: { shouldCreateUser: false },
     })
 
     setLoading(false)
@@ -130,96 +129,71 @@ export default function LoginPage() {
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
       {/* Top brand bar */}
       <header className="border-b border-[#E1E8E0] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8 sm:py-4">
           <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center bg-[#176B3A] text-sm font-black tracking-tight text-white">
+            <div className="flex h-10 w-10 items-center justify-center bg-[#176B3A] text-xs font-black tracking-tight text-white sm:h-11 sm:w-11 sm:text-sm">
               GAM
             </div>
-
             <div>
               <p className="text-sm font-bold tracking-wide text-[#174B2D]">
                 IMPACT GAM
               </p>
-              <p className="text-xs text-[#718075]">Espace client</p>
+              <p className="text-xs text-[#718075]">{t('brand.subtitle')}</p>
             </div>
           </Link>
 
-          <Link
-            href="/register"
-            className="text-sm font-semibold text-[#287044] transition hover:text-[#174B2D]"
-          >
-            Créer un compte
-          </Link>
+          <div className="flex items-center gap-3">
+            <LanguageSwitcher />
+            <Link
+              href="/register"
+              className="text-xs font-semibold text-[#287044] transition hover:text-[#174B2D] sm:text-sm"
+            >
+              {t('nav.register')}
+            </Link>
+          </div>
         </div>
 
         <div className="h-1 bg-[#176B3A]" />
       </header>
 
       {/* Main content */}
-      <div className="mx-auto grid min-h-[calc(100vh-77px)] max-w-7xl items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+      <div className="mx-auto grid min-h-[calc(100vh-77px)] max-w-7xl items-center gap-10 px-4 py-8 sm:px-8 sm:py-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
         {/* Intro panel */}
         <section className="max-w-lg">
-          <div className="mb-6 inline-flex items-center gap-2 border border-[#DCE8D9] bg-[#EAF2E8] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#24623B]">
+          <div className="mb-5 inline-flex items-center gap-2 border border-[#DCE8D9] bg-[#EAF2E8] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#24623B]">
             <span className="h-2 w-2 bg-[#77A943]" />
-            Heureux de vous retrouver
+            {t('login.badge')}
           </div>
 
-          <h1 className="text-4xl font-bold leading-tight tracking-tight text-[#174B2D] sm:text-5xl">
-            Retrouvez votre
-            <span className="text-[#6E9E3E]"> espace GAM.</span>
+          <h1 className="text-3xl font-bold leading-tight tracking-tight text-[#174B2D] sm:text-5xl">
+            {t('login.title1')}{' '}
+            <span className="text-[#6E9E3E]">{t('login.title2')}</span>
           </h1>
 
-          <p className="mt-5 max-w-md text-base leading-7 text-[#59685E]">
-            Connectez-vous par code e-mail à 6 chiffres ou par mot de passe pour
-            retrouver vos contrats, sinistres, devis et réclamations.
+          <p className="mt-4 max-w-md text-sm leading-7 text-[#59685E] sm:text-base">
+            {t('login.desc')}
           </p>
 
-          <div className="mt-9 space-y-5">
-            {[
-              ['01', 'Un accès personnel', 'Retrouvez votre espace en quelques secondes.'],
-              ['02', 'Vos contrats et pièces', 'Consultez vos contrats, échéances et documents.'],
-              ['03', 'Vos démarches en ligne', 'Pré-déclarations, devis, réclamations et assistance.'],
-            ].map(([number, title, description]) => (
-              <div key={number} className="flex items-start gap-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#D5E2D4] bg-white text-xs font-bold text-[#287044]">
-                  {number}
-                </div>
-
-                <div>
-                  <p className="text-sm font-semibold text-[#26392D]">
-                    {title}
-                  </p>
-                  <p className="mt-1 text-sm text-[#718075]">{description}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-10 border-l-4 border-[#E7C85B] bg-[#FBF7E7] px-4 py-3">
+          <div className="mt-8 border-s-4 border-[#E7C85B] bg-[#FBF7E7] px-4 py-3">
             <p className="text-sm font-medium text-[#65551D]">
-              Votre protection est notre engagement.
+              {t('brand.slogan')}
             </p>
           </div>
         </section>
 
         {/* Login card */}
         <section className="w-full max-w-xl justify-self-center border border-[#DCE4DC] bg-white shadow-[0_8px_30px_rgba(23,75,45,0.06)]">
-          {/* Card heading */}
-          <div className="border-b border-[#E5EBE5] px-6 py-6 sm:px-8">
+          <div className="border-b border-[#E5EBE5] px-5 py-6 sm:px-8">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
               {mode === 'password'
-                ? 'Connexion par mot de passe'
-                : step === 'email'
-                  ? 'Espace personnel'
-                  : 'Vérification'}
+                ? t('login.tabPassword')
+                : t('login.tabOtp')}
             </p>
 
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#174B2D]">
-              {mode === 'password'
-                ? 'Connectez-vous à votre compte'
-                : step === 'email'
-                  ? 'Connectez-vous à votre compte'
-                  : 'Vérifiez votre adresse e-mail'}
+              {mode === 'otp' && step === 'otp'
+                ? t('login.cardOtpTitle')
+                : t('login.cardTitle')}
             </h2>
 
             {/* Auth mode switch */}
@@ -232,13 +206,14 @@ export default function LoginPage() {
                   setError('')
                   setMessage('')
                 }}
-                className={`px-3 py-2 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
                   mode === 'otp'
                     ? 'bg-white text-[#174B2D] shadow-sm'
                     : 'text-[#718075] hover:text-[#174B2D]'
                 }`}
               >
-                Code e-mail (OTP)
+                <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('login.tabOtp')}</span>
               </button>
               <button
                 type="button"
@@ -247,18 +222,19 @@ export default function LoginPage() {
                   setError('')
                   setMessage('')
                 }}
-                className={`px-3 py-2 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
                   mode === 'password'
                     ? 'bg-white text-[#174B2D] shadow-sm'
                     : 'text-[#718075] hover:text-[#174B2D]'
                 }`}
               >
-                Mot de passe
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('login.tabPassword')}</span>
               </button>
             </div>
           </div>
 
-          <div className="px-6 py-7 sm:px-8">
+          <div className="px-5 py-6 sm:px-8 sm:py-7">
             {error && (
               <div
                 role="alert"
@@ -277,11 +253,10 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Password login form */}
             {mode === 'password' && (
               <form onSubmit={loginWithPassword} className="space-y-5">
                 <div>
-                  <label className={labelClass}>Adresse e-mail</label>
+                  <label className={labelClass}>{t('login.emailLabel')}</label>
                   <input
                     className={inputClass}
                     type="email"
@@ -294,13 +269,15 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Mot de passe</label>
+                  <label className={labelClass}>
+                    {t('login.passwordLabel')}
+                  </label>
                   <input
                     className={inputClass}
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Votre mot de passe"
+                    placeholder={t('login.passwordPlaceholder')}
                     autoComplete="current-password"
                     required
                   />
@@ -309,24 +286,20 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#176B3A] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#10552D] focus:outline-none focus:ring-2 focus:ring-[#176B3A] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#10552D] disabled:opacity-60"
                 >
-                  {loading ? 'Connexion en cours...' : 'Se connecter'}
-                  {!loading && <span className="ml-2">→</span>}
+                  <span>
+                    {loading ? t('login.submitting') : t('login.submitPassword')}
+                  </span>
+                  {!loading && <ArrowRight className="h-4 w-4" />}
                 </button>
-
-                <p className="text-center text-xs leading-5 text-[#89958C]">
-                  Vous pouvez également utiliser la connexion par code e-mail à
-                  6 chiffres (OTP).
-                </p>
               </form>
             )}
 
-            {/* OTP Email step */}
             {mode === 'otp' && step === 'email' && (
               <form onSubmit={sendOTP} className="space-y-5">
                 <div>
-                  <label className={labelClass}>Adresse e-mail</label>
+                  <label className={labelClass}>{t('login.emailLabel')}</label>
                   <input
                     className={inputClass}
                     type="email"
@@ -341,31 +314,29 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#176B3A] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#10552D] focus:outline-none focus:ring-2 focus:ring-[#176B3A] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#10552D] disabled:opacity-60"
                 >
-                  {loading ? 'Envoi en cours...' : 'Recevoir mon code'}
-                  {!loading && <span className="ml-2">→</span>}
+                  <span>
+                    {loading ? t('login.sendingOtp') : t('login.sendOtp')}
+                  </span>
+                  {!loading && <ArrowRight className="h-4 w-4" />}
                 </button>
-
-                <p className="text-center text-xs leading-5 text-[#89958C]">
-                  Un code de vérification à 6 chiffres sera envoyé à votre
-                  adresse e-mail.
-                </p>
               </form>
             )}
 
-            {/* OTP verification step */}
             {mode === 'otp' && step === 'otp' && (
               <form onSubmit={verifyOTP} className="space-y-5">
                 <div className="border border-[#E1E9DF] bg-[#F6F9F4] px-4 py-3">
-                  <p className="text-xs text-[#718075]">Code envoyé à</p>
+                  <p className="text-xs text-[#718075]">
+                    {t('login.emailLabel')}
+                  </p>
                   <p className="mt-1 break-all text-sm font-semibold text-[#174B2D]">
                     {email}
                   </p>
                 </div>
 
                 <div>
-                  <label className={labelClass}>Code de vérification</label>
+                  <label className={labelClass}>Code OTP (6 chiffres)</label>
                   <input
                     className={`${inputClass} text-center text-2xl font-bold tracking-[0.45em]`}
                     type="text"
@@ -379,17 +350,14 @@ export default function LoginPage() {
                     placeholder="••••••"
                     required
                   />
-                  <p className="mt-2 text-xs text-[#89958C]">
-                    Entrez les 6 chiffres reçus par e-mail.
-                  </p>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading || otp.length !== 6}
-                  className="w-full bg-[#176B3A] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#10552D] focus:outline-none focus:ring-2 focus:ring-[#176B3A] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-[46px] w-full bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#10552D] disabled:opacity-60"
                 >
-                  {loading ? 'Vérification...' : 'Se connecter'}
+                  {loading ? t('login.verifying') : t('login.verifyOtp')}
                 </button>
 
                 <div className="flex flex-col items-center gap-3 text-sm">
@@ -397,11 +365,10 @@ export default function LoginPage() {
                     type="button"
                     onClick={requestOTP}
                     disabled={loading}
-                    className="font-semibold text-[#287044] underline decoration-[#B8D0B9] underline-offset-4 hover:text-[#174B2D] disabled:opacity-50"
+                    className="font-semibold text-[#287044] underline underline-offset-4 hover:text-[#174B2D] disabled:opacity-50"
                   >
-                    Renvoyer le code
+                    {t('login.resendOtp')}
                   </button>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -412,22 +379,21 @@ export default function LoginPage() {
                     }}
                     className="text-[#718075] hover:text-[#26392D]"
                   >
-                    Modifier mon adresse e-mail
+                    {t('login.changeEmail')}
                   </button>
                 </div>
               </form>
             )}
           </div>
 
-          {/* Card footer */}
           <div className="border-t border-[#E5EBE5] bg-[#FAFBF9] px-6 py-4 text-center sm:px-8">
             <p className="text-xs text-[#89958C]">
-              Vous n'avez pas encore de compte ?{' '}
+              {t('login.noAccount')}{' '}
               <Link
                 href="/register"
                 className="font-semibold text-[#287044] underline underline-offset-2"
               >
-                Inscrivez-vous
+                {t('login.signUpLink')}
               </Link>
             </p>
           </div>

@@ -4,6 +4,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { ArrowRight, X } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n'
 
 type RenewalInfoModalProps = {
   policyNumber: string
@@ -17,6 +19,7 @@ export default function RenewalInfoModal({
   agencyName,
 }: RenewalInfoModalProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const { t } = useLanguage()
 
   const formattedExpiryDate = expiryDate
     ? new Date(`${expiryDate}T12:00:00`).toLocaleDateString('fr-FR')
@@ -27,9 +30,10 @@ export default function RenewalInfoModal({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="text-sm font-semibold text-[#176B3A] underline underline-offset-4 hover:text-[#174B2D]"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B3A] underline underline-offset-4 hover:text-[#174B2D]"
       >
-        Informations sur le renouvellement →
+        <span>{t('dash.renewalInfo')}</span>
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
       {isOpen && (
@@ -60,10 +64,10 @@ export default function RenewalInfoModal({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                aria-label="Fermer"
-                className="px-2 py-1 text-xl text-[#718075] hover:text-[#174B2D]"
+                aria-label={t('dash.close')}
+                className="p-1.5 text-[#718075] hover:text-[#174B2D]"
               >
-                ×
+                <X className="h-5 w-5" />
               </button>
             </div>
 
@@ -104,7 +108,7 @@ export default function RenewalInfoModal({
                 onClick={() => setIsOpen(false)}
                 className="inline-flex items-center justify-center bg-[#176B3A] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
               >
-                Nouveau devis
+                {t('dash.newQuote')}
               </Link>
 
               <Link
@@ -114,18 +118,18 @@ export default function RenewalInfoModal({
                     : '/dashboard/agencies'
                 }
                 onClick={() => setIsOpen(false)}
-                className="inline-flex items-center justify-center border border-[#176B3A] bg-white px-4 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+                className="inline-flex min-h-[44px] items-center justify-center border border-[#176B3A] bg-white px-4 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
               >
-                Mon agence
+                {t('dash.myAgency')}
               </Link>
             </div>
 
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="mt-3 w-full border border-[#D5DED6] bg-[#FAFBF9] px-4 py-2.5 text-xs font-semibold text-[#59685E] transition hover:bg-[#F4F6F2]"
+              className="mt-3 min-h-[42px] w-full border border-[#D5DED6] bg-[#FAFBF9] px-4 py-2.5 text-xs font-semibold text-[#59685E] transition hover:bg-[#F4F6F2]"
             >
-              Fermer
+              {t('dash.close')}
             </button>
           </div>
         </div>

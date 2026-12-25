@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -102,7 +103,12 @@ export default function StaffAttachmentUpload({
         className="w-full border border-gray-200 bg-white p-2.5 text-xs"
       />
       {error && <p className="text-xs text-red-600">{error}</p>}
-      {success && <p className="text-xs text-[#176B3A]">✓ {success}</p>}
+      {success && (
+        <p className="flex items-center gap-1.5 text-xs text-[#176B3A]">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{success}</span>
+        </p>
+      )}
       <button
         type="submit"
         disabled={loading || !file}

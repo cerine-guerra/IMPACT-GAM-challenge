@@ -2,6 +2,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
 
 import 'react-pdf/dist/Page/AnnotationLayer.css'
@@ -142,8 +143,21 @@ export default function LegalDocumentViewer({
             : 'Chargement des documents en cours...'}
         </span>
 
-        <span className={readingComplete ? 'font-semibold text-[#176B3A]' : 'text-gray-500'}>
-          {readingComplete ? 'Lecture terminée ✓' : 'Lecture en cours'}
+        <span
+          className={
+            readingComplete
+              ? 'inline-flex items-center gap-1 font-semibold text-[#176B3A]'
+              : 'text-gray-500'
+          }
+        >
+          {readingComplete ? (
+            <>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>Lecture terminée</span>
+            </>
+          ) : (
+            'Lecture en cours'
+          )}
         </span>
       </div>
     </div>

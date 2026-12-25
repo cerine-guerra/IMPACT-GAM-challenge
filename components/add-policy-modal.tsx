@@ -2,10 +2,13 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { CheckCircle2, Plus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
 
 export default function AddPolicyModal() {
   const router = useRouter()
+  const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const [policyNumber, setPolicyNumber] = useState('')
   const [clientName, setClientName] = useState('')
@@ -53,9 +56,10 @@ export default function AddPolicyModal() {
           setSuccess('')
           setOpen(true)
         }}
-        className="inline-flex items-center justify-center border border-[#176B3A] bg-white px-4 py-2.5 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+        className="inline-flex min-h-[42px] items-center justify-center gap-2 border border-[#176B3A] bg-white px-4 py-2 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
       >
-        + Rechercher / ajouter un autre contrat
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        <span>{t('dash.addPolicyBtn')}</span>
       </button>
 
       {open && (
@@ -85,10 +89,10 @@ export default function AddPolicyModal() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Fermer"
-                className="px-2 py-1 text-xl text-[#718075] hover:text-[#174B2D]"
+                aria-label={t('dash.close')}
+                className="p-1.5 text-[#718075] hover:text-[#174B2D]"
               >
-                ×
+                <X className="h-5 w-5" />
               </button>
             </div>
 
@@ -105,8 +109,9 @@ export default function AddPolicyModal() {
             )}
 
             {success && (
-              <div className="mt-4 border border-[#D5E6D5] bg-[#EFF7ED] p-3 text-xs text-[#176B3A]">
-                ✓ {success}
+              <div className="mt-4 flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] p-3 text-xs text-[#176B3A]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{success}</span>
               </div>
             )}
 

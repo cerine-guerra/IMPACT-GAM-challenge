@@ -2,6 +2,7 @@
 
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
+import { CheckCircle2 } from 'lucide-react'
 import { io } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import ReplyForm from './reply-form'
@@ -199,8 +200,9 @@ export default async function ComplaintDetailsPage({
         {/* Email notification status */}
         {notification === 'sent' && (
           <div className="mt-6 border border-[#C8DCCB] bg-[#EDF5EE] px-5 py-4">
-            <p className="text-sm font-semibold text-[#176B3A]">
-              ✓ Email de confirmation envoyé
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-[#176B3A]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Email de confirmation envoyé</span>
             </p>
             <p className="mt-1 text-sm text-[#4B5B50]">
               Un email de confirmation a été envoyé à votre adresse email

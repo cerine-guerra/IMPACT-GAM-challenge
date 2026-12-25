@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
+import { CheckCircle2, Plus } from 'lucide-react'
+import { getServerLocale } from '@/lib/i18n-server'
+import { tKey } from '@/lib/translations'
 import PortalHeader from '@/components/portal-header'
 import PreDeclarationDocChecklist, {
   type UploadedPreDeclarationDoc,
@@ -48,6 +51,8 @@ export default async function ClaimsPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
 
   // 1. Verify authentication
   const {
@@ -155,22 +160,22 @@ export default async function ClaimsPage() {
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-              Suivi et accompagnement
+              {t('claims.tag')}
             </p>
-            <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-              Mes sinistres & pré-déclarations
+            <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+              {t('claims.title')}
             </h1>
             <p className="mt-2 text-sm leading-6 text-[#718075]">
-              Consultez vos dossiers actifs, leur historique et le statut de vos
-              pièces justificatives attendues.
+              {t('claims.sub')}
             </p>
           </div>
 
           <Link
             href="/dashboard/claims/new"
-            className="inline-flex items-center justify-center bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
           >
-            + Effectuer une pré-déclaration
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t('claims.newBtn')}</span>
           </Link>
         </section>
 
@@ -196,8 +201,8 @@ export default async function ClaimsPage() {
             </div>
           ) : claims.length === 0 ? (
             <div className="mt-5 border border-[#DCE4DC] bg-white px-6 py-12 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-xl text-[#176B3A]">
-                ✓
+              <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
+                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <h3 className="mt-4 text-base font-bold text-[#174B2D]">
                 Aucun sinistre en cours

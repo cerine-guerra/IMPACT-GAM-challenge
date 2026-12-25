@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import LanguageSwitcher from '@/components/language-switcher'
 
 export const instant = false
 
@@ -103,12 +104,15 @@ export default async function StaffComplaintsPage() {
             </h1>
           </div>
 
-          <Link
-            href="/staff"
-            className="text-sm font-medium text-[#176B3A] hover:underline"
-          >
-            ← Retour à l'espace personnel
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <LanguageSwitcher />
+            <Link
+              href="/staff"
+              className="text-sm font-medium text-[#176B3A] hover:underline"
+            >
+              ← Retour à l'espace personnel
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -155,63 +159,99 @@ export default async function StaffComplaintsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                  <tr>
-                    <th className="px-5 py-4">Référence</th>
-                    <th className="px-5 py-4">Client</th>
-                    <th className="px-5 py-4">Objet</th>
-                    <th className="px-5 py-4">Catégorie</th>
-                    <th className="px-5 py-4">Statut</th>
-                    <th className="px-5 py-4">Date</th>
-                    <th className="px-5 py-4">Action</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-gray-100">
-                  {complaints.map((complaint) => (
-                    <tr key={complaint.id} className="hover:bg-gray-50">
-                      <td className="whitespace-nowrap px-5 py-4 font-medium text-[#176B3A]">
-                        {complaint.complaint_number}
-                      </td>
-                      <td className="px-5 py-4 text-gray-700">
-                        {complaint.customer_name || 'Client'}
-                      </td>
-                      <td className="max-w-xs px-5 py-4 text-gray-900">
-                        <p className="truncate font-medium">
-                          {complaint.subject}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          {complaint.policy_number || 'Sans contrat associé'}
-                        </p>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-600">
-                        {categoryLabels[complaint.category] || complaint.category}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700">
-                          {statusLabels[complaint.status] || complaint.status}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-600">
-                        {new Date(complaint.created_at).toLocaleDateString('fr-FR')}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-4">
-                        <Link
-                          href={`/staff/complaints/${complaint.id}`}
-                          className="font-semibold text-[#176B3A] hover:underline"
-                        >
-                          Consulter →
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <>
+            {/* Mobile card layout */}
+            <div className="space-y-3 md:hidden">
+              {complaints.map((complaint) => (
+                <article
+                  key={`mobile-${complaint.id}`}
+                  className="border border-[#DCE4DC] bg-white p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-bold text-[#176B3A]">
+                      {complaint.complaint_number}
+                    </p>
+                    <span className="border border-[#DCE4DC] bg-[#F4F6F2] px-2.5 py-0.5 text-xs font-medium text-[#174B2D]">
+                      {statusLabels[complaint.status] || complaint.status}
+                    </span>
+                  </div>
+                  <p className="mt-2 font-semibold text-[#17251C]">
+                    {complaint.subject}
+                  </p>
+                  <p className="mt-1 text-xs text-[#718075]">
+                    {complaint.customer_name || 'Client'} ·{' '}
+                    {categoryLabels[complaint.category] || complaint.category} ·{' '}
+                    {new Date(complaint.created_at).toLocaleDateString('fr-FR')}
+                  </p>
+                  <Link
+                    href={`/staff/complaints/${complaint.id}`}
+                    className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center border border-[#176B3A] px-3 py-2 text-xs font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
+                  >
+                    Consulter →
+                  </Link>
+                </article>
+              ))}
             </div>
-          </div>
+
+            {/* Desktop table layout */}
+            <div className="hidden overflow-hidden border border-[#DCE4DC] bg-white md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-[#FAFBF9] text-xs uppercase text-[#59685E]">
+                    <tr>
+                      <th className="px-5 py-4">Référence</th>
+                      <th className="px-5 py-4">Client</th>
+                      <th className="px-5 py-4">Objet</th>
+                      <th className="px-5 py-4">Catégorie</th>
+                      <th className="px-5 py-4">Statut</th>
+                      <th className="px-5 py-4">Date</th>
+                      <th className="px-5 py-4">Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-100">
+                    {complaints.map((complaint) => (
+                      <tr key={complaint.id} className="hover:bg-gray-50">
+                        <td className="whitespace-nowrap px-5 py-4 font-medium text-[#176B3A]">
+                          {complaint.complaint_number}
+                        </td>
+                        <td className="px-5 py-4 text-gray-700">
+                          {complaint.customer_name || 'Client'}
+                        </td>
+                        <td className="max-w-xs px-5 py-4 text-gray-900">
+                          <p className="truncate font-medium">
+                            {complaint.subject}
+                          </p>
+                          <p className="mt-1 text-xs text-gray-500">
+                            {complaint.policy_number || 'Sans contrat associé'}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4 text-gray-600">
+                          {categoryLabels[complaint.category] || complaint.category}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4">
+                          <span className="border border-[#DCE4DC] bg-[#F4F6F2] px-3 py-1 text-xs font-medium text-[#174B2D]">
+                            {statusLabels[complaint.status] || complaint.status}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4 text-gray-600">
+                          {new Date(complaint.created_at).toLocaleDateString('fr-FR')}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4">
+                          <Link
+                            href={`/staff/complaints/${complaint.id}`}
+                            className="font-semibold text-[#176B3A] hover:underline"
+                          >
+                            Consulter →
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </main>

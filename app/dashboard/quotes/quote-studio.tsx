@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { Check, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { recommendPacksForBudget } from '@/lib/gam-data'
 
@@ -198,8 +199,9 @@ export default function QuoteStudio({
         )}
 
         {success && (
-          <div className="mt-5 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
-            ✓ {success}
+          <div className="mt-5 flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{success}</span>
           </div>
         )}
 
@@ -257,7 +259,7 @@ export default function QuoteStudio({
                 <ul className="mt-4 space-y-1.5 border-t border-[#E5EBE5] pt-3 text-xs text-[#435449]">
                   {rec.guarantees.map((g) => (
                     <li key={g} className="flex items-start gap-2">
-                      <span className="font-bold text-[#176B3A]">✓</span>
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#176B3A]" aria-hidden="true" />
                       <span>{g}</span>
                     </li>
                   ))}

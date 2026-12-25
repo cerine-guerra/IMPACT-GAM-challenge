@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getServerLocale } from '@/lib/i18n-server'
+import { tKey } from '@/lib/translations'
 import PortalHeader from '@/components/portal-header'
 import AgenciesClient from './agencies-client'
 
@@ -15,6 +17,8 @@ export default async function AgenciesPage({
 
   const { agency } = await searchParams
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
 
   const {
     data: { user },
@@ -47,14 +51,13 @@ export default async function AgenciesPage({
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
         <section className="mb-8">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-            Onglet Utile · Proximité & Secours
+            {t('agencies.tag')}
           </p>
-          <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-            Agences, Assistance & FAQ
+          <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+            {t('agencies.title')}
           </h1>
           <p className="mt-2 text-sm text-[#718075]">
-            Retrouvez l’agence GAM la plus proche, les services d’assistance
-            routière et domiciliaire, les numéros d’urgence et la FAQ.
+            {t('agencies.sub')}
           </p>
         </section>
 

@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { CheckCircle2, ExternalLink, Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
 import {
   DOCUMENT_STATUS_META,
   getExpectedDocumentsForContractType,
@@ -46,6 +48,7 @@ export default function PreDeclarationDocChecklist({
   initialDocuments,
 }: Props) {
   const router = useRouter()
+  const { t } = useLanguage()
   const [documents, setDocuments] =
     useState<UploadedPreDeclarationDoc[]>(initialDocuments)
   const [uploadingKey, setUploadingKey] = useState<string | null>(null)
@@ -240,8 +243,9 @@ export default function PreDeclarationDocChecklist({
       )}
 
       {success && (
-        <div className="border border-[#D5E6D5] bg-[#EFF7ED] px-3 py-2 text-xs text-[#176B3A]">
-          ✓ {success}
+        <div className="flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-3 py-2 text-xs text-[#176B3A]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{success}</span>
         </div>
       )}
 
@@ -308,13 +312,15 @@ export default function PreDeclarationDocChecklist({
                         href={matched.download_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-semibold text-[#176B3A] underline underline-offset-4 hover:text-[#174B2D]"
+                        className="inline-flex items-center gap-1 font-semibold text-[#176B3A] underline underline-offset-4 hover:text-[#174B2D]"
                       >
-                        Consulter ↗
+                        <span>{t('claims.viewDoc')}</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                     )}
-                    <label className="cursor-pointer border border-[#D5DED6] bg-white px-2.5 py-1.5 font-semibold text-[#287044] transition hover:bg-[#EDF5EC]">
-                      {isUploading ? 'Envoi...' : 'Remplacer'}
+                    <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 border border-[#D5DED6] bg-white px-2.5 py-1.5 font-semibold text-[#287044] transition hover:bg-[#EDF5EC]">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isUploading ? '...' : t('claims.replaceDoc')}</span>
                       <input
                         type="file"
                         className="hidden"
@@ -335,8 +341,9 @@ export default function PreDeclarationDocChecklist({
               ) : (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5EBE5] pt-3">
                   <p className="text-xs text-[#89958C]">{meta.description}</p>
-                  <label className="cursor-pointer bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174B2D]">
-                    {isUploading ? 'Téléversement...' : '+ Déposer cette pièce'}
+                  <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174B2D]">
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isUploading ? '...' : t('claims.uploadDoc')}</span>
                     <input
                       type="file"
                       className="hidden"

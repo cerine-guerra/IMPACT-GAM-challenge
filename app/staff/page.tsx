@@ -2,6 +2,9 @@ import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { getServerLocale } from '@/lib/i18n-server'
+import { tKey } from '@/lib/translations'
+import LanguageSwitcher from '@/components/language-switcher'
 
 export const instant = false
 
@@ -57,6 +60,8 @@ type AdminMetrics = {
 async function logout() {
   'use server'
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
   await supabase.auth.signOut()
   redirect('/login')
 }
@@ -65,6 +70,8 @@ export default async function StaffDashboardPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
 
   const {
     data: { user },
@@ -96,22 +103,23 @@ export default async function StaffDashboardPage() {
               <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
                 GAM Assurance · Administration
               </p>
-              <h1 className="text-xl font-bold text-[#174B2D]">
-                Tableau de bord & Pilotage
+              <h1 className="text-lg font-bold text-[#174B2D] sm:text-xl">
+                {t('staff.title')}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <LanguageSwitcher />
             <span className="border border-[#D5E6D5] bg-[#EFF7ED] px-3 py-1.5 text-xs font-semibold text-[#176B3A]">
-              Personnel autorisé
+              {t('staff.authorized')}
             </span>
             <form action={logout}>
               <button
                 type="submit"
-                className="border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 sm:text-sm"
+                className="min-h-[36px] border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 sm:text-sm"
               >
-                Déconnexion
+                {t('nav.logout')}
               </button>
             </form>
           </div>
@@ -123,7 +131,7 @@ export default async function StaffDashboardPage() {
         {/* Management Modules */}
         <section>
           <h2 className="text-lg font-bold text-[#174B2D]">
-            Modules opérationnels
+            {t('staff.modules')}
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Link

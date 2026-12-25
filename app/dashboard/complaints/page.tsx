@@ -2,6 +2,9 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
+import { CheckCircle2, Plus } from 'lucide-react'
+import { getServerLocale } from '@/lib/i18n-server'
+import { tKey } from '@/lib/translations'
 import PortalHeader from '@/components/portal-header'
 
 export const instant = false
@@ -52,6 +55,8 @@ export default async function ComplaintsPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
 
   const {
     data: { user },
@@ -104,16 +109,15 @@ export default async function ComplaintsPage() {
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
         <section>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-            Assistance et relation client
+            {t('comp.tag')}
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-            Mes réclamations
+          <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+            {t('comp.title')}
           </h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#718075]">
-            Afin d’éviter les doublons de tickets, sélectionnez une réclamation
-            existante pour envoyer un complément ou créez un nouveau ticket.
+            {t('comp.sub')}
           </p>
         </section>
 
@@ -131,8 +135,9 @@ export default async function ComplaintsPage() {
               Ouvrir un nouveau ticket (#GAM-XXXXXX) pour un sujet qui n’a pas
               encore été signalé.
             </p>
-            <span className="mt-4 inline-block text-sm font-semibold text-white">
-              + Créer un ticket →
+            <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-white">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('comp.newBtn')}</span>
             </span>
           </Link>
 
@@ -166,8 +171,8 @@ export default async function ComplaintsPage() {
             </div>
           ) : complaints.length === 0 ? (
             <div className="border border-[#DCE4DC] bg-white px-6 py-14 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center bg-[#EFF7ED] text-2xl text-[#176B3A]">
-                ✓
+              <div className="mx-auto flex h-14 w-14 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
+                <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
               </div>
               <h2 className="mt-5 text-lg font-bold text-[#174B2D]">
                 Aucune réclamation enregistrée

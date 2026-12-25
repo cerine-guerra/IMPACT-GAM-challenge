@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { Bot, Lock, Send, X } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n'
 
 type ChatMessage = {
   id: string
@@ -12,14 +14,29 @@ type ChatMessage = {
   escalationSuggested?: boolean
 }
 
-const SUGGESTED_QUESTIONS = [
-  'Quelles sont les étapes pour déclarer un sinistre ?',
-  'Quelles pièces justificatives sont attendues ?',
-  'Comment fonctionne le renouvellement à 10 jours ?',
-  'Quel est le rôle de l’IA dans Impact GAM ?',
-]
+const SUGGESTED_QUESTIONS: Record<'fr' | 'en' | 'ar', string[]> = {
+  fr: [
+    'Quelles sont les étapes pour déclarer un sinistre ?',
+    'Quelles pièces justificatives sont attendues ?',
+    'Comment fonctionne le renouvellement à 10 jours ?',
+    'Quel est le rôle de l’IA dans Impact GAM ?',
+  ],
+  en: [
+    'Quelles sont les étapes pour déclarer un sinistre ?',
+    'Quelles pièces justificatives sont attendues ?',
+    'Comment fonctionne le renouvellement à 10 jours ?',
+    'Quel est le rôle de l’IA dans Impact GAM ?',
+  ],
+  ar: [
+    'Quelles sont les étapes pour déclarer un sinistre ?',
+    'Quelles pièces justificatives sont attendues ?',
+    'Comment fonctionne le renouvellement à 10 jours ?',
+    'Quel est le rôle de l’IA dans Impact GAM ?',
+  ],
+}
 
 export default function AssistantGamWidget() {
+  const { t, locale } = useLanguage()
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -98,34 +115,35 @@ export default function AssistantGamWidget() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className="fixed bottom-4 end-4 z-40">
       {!open ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex items-center gap-2.5 border border-[#174B2D] bg-[#176B3A] px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-[#10552D]"
+          className="inline-flex min-h-[44px] items-center gap-2.5 border border-[#174B2D] bg-[#176B3A] px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-[#10552D]"
         >
-          <span className="inline-flex h-6 w-6 items-center justify-center bg-[#E7C85B] text-xs font-black text-[#174B2D]">
-            IA
+          <span className="inline-flex h-6 w-6 items-center justify-center bg-[#E7C85B] text-[#174B2D]">
+            <Bot className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span>Assistant GAM</span>
+          <span>{t('ai.button')}</span>
         </button>
       ) : (
-        <div className="flex h-[520px] w-[350px] max-w-[calc(100vw-2rem)] flex-col border border-[#DCE4DC] bg-white shadow-2xl sm:w-[400px]">
+        <div className="fixed inset-x-3 bottom-3 flex h-[78vh] max-h-[540px] flex-col border border-[#DCE4DC] bg-white shadow-2xl sm:static sm:h-[520px] sm:w-[400px]">
           <div className="flex items-center justify-between bg-[#176B3A] px-4 py-3 text-white">
-            <div>
-              <p className="text-sm font-bold">Assistant GAM (IA privée)</p>
-              <p className="text-[11px] text-[#D8ECD9]">
-                Masquage PII actif · Base documentaire GAM
-              </p>
+            <div className="flex items-center gap-2.5">
+              <Bot className="h-4 w-4 text-[#E7C85B]" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold">{t('ai.title')}</p>
+                <p className="text-[11px] text-[#D8ECD9]">{t('ai.subtitle')}</p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Fermer l’assistant"
-              className="px-2 py-1 text-lg text-white/80 hover:text-white"
+              aria-label={t('dash.close')}
+              className="p-1.5 text-white/80 hover:text-white"
             >
-              ×
+              <X className="h-4 w-4" />
             </button>
           </div>
 
@@ -135,22 +153,27 @@ export default function AssistantGamWidget() {
                 key={msg.id}
                 className={`p-3 text-xs leading-5 ${
                   msg.role === 'user'
-                    ? 'ml-8 border border-[#176B3A] bg-[#176B3A] text-white'
-                    : 'mr-4 border border-[#DCE4DC] bg-white text-[#17251C]'
+                    ? 'ms-8 border border-[#176B3A] bg-[#176B3A] text-white'
+                    : 'me-4 border border-[#DCE4DC] bg-white text-[#17251C]'
                 }`}
               >
                 <p className="whitespace-pre-wrap">{msg.text}</p>
 
                 {msg.redactionsCount && msg.redactionsCount > 0 ? (
-                  <p className="mt-2 border-t border-[#E5EBE5] pt-1.5 text-[11px] font-medium text-[#80691C]">
-                    🔒 Confidentialité : {msg.redactionsCount} donnée(s) sensible(s)
-                    masquée(s) automatiquement ({msg.detectedTypes?.join(', ')}).
+                  <p className="mt-2 flex items-center gap-1.5 border-t border-[#E5EBE5] pt-1.5 text-[11px] font-medium text-[#80691C]">
+                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Confidentialité : {msg.redactionsCount} donnée(s)
+                      sensible(s) masquée(s) ({msg.detectedTypes?.join(', ')}).
+                    </span>
                   </p>
                 ) : null}
 
                 {msg.sources && msg.sources.length > 0 && (
                   <div className="mt-2 border-t border-[#E5EBE5] pt-1.5 text-[11px] text-[#718075]">
-                    <span className="font-semibold text-[#174B2D]">Sources : </span>
+                    <span className="font-semibold text-[#174B2D]">
+                      Sources :{' '}
+                    </span>
                     {msg.sources.join(' · ')}
                   </div>
                 )}
@@ -159,19 +182,18 @@ export default function AssistantGamWidget() {
 
             {messages.length <= 1 && (
               <div className="space-y-1.5 pt-2">
-                <p className="text-[11px] font-semibold text-[#718075]">
-                  Questions fréquentes :
-                </p>
-                {SUGGESTED_QUESTIONS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => askQuestion(q)}
-                    className="block w-full border border-[#D5DED6] bg-white px-3 py-2 text-left text-xs text-[#174B2D] transition hover:bg-[#EDF5EC]"
-                  >
-                    {q}
-                  </button>
-                ))}
+                {(SUGGESTED_QUESTIONS[locale] || SUGGESTED_QUESTIONS.fr).map(
+                  (q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => askQuestion(q)}
+                      className="block w-full border border-[#D5DED6] bg-white px-3 py-2 text-start text-xs text-[#174B2D] transition hover:bg-[#EDF5EC]"
+                    >
+                      {q}
+                    </button>
+                  )
+                )}
               </div>
             )}
           </div>
@@ -184,16 +206,17 @@ export default function AssistantGamWidget() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Posez votre question..."
+              placeholder={t('ai.placeholder')}
               maxLength={500}
-              className="flex-1 border border-[#D5DED6] px-3 py-2 text-xs outline-none focus:border-[#176B3A]"
+              className="min-h-[40px] flex-1 border border-[#D5DED6] px-3 py-2 text-xs outline-none focus:border-[#176B3A]"
             />
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="bg-[#176B3A] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 bg-[#176B3A] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-50"
             >
-              {loading ? '...' : 'Envoyer'}
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('ai.send')}</span>
             </button>
           </form>
         </div>

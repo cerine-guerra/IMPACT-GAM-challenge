@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 export default function DocReviewControls({
@@ -75,7 +76,12 @@ export default function DocReviewControls({
         {saving ? '...' : 'Enregistrer'}
       </button>
 
-      {message && <span className="text-xs text-[#176B3A]">✓ {message}</span>}
+      {message && (
+        <span className="inline-flex items-center gap-1 text-xs text-[#176B3A]">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{message}</span>
+        </span>
+      )}
       {error && <span className="text-xs text-red-700">{error}</span>}
     </div>
   )

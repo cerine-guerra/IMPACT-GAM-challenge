@@ -4,6 +4,7 @@
 
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { CheckCircle2, MapPin, Phone } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import PreDeclarationDocChecklist from '@/components/pre-declaration-doc-checklist'
 
@@ -162,8 +163,8 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
   if (reference) {
     return (
       <section className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-7">
-        <div className="flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-2xl text-[#176B3A]">
-          ✓
+        <div className="flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
 
         <div>
@@ -196,9 +197,12 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
           )}
 
           {notificationStatus === 'sent' && (
-            <p className="mt-2 text-sm text-[#176B3A]">
-              ✓ Notification transmise avec succès à l'agence{' '}
-              {selectedPolicy?.agency_name || 'concernée'}.
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-[#176B3A]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Notification transmise avec succès à l'agence{' '}
+                {selectedPolicy?.agency_name || 'concernée'}.
+              </span>
             </p>
           )}
 
@@ -237,15 +241,17 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Link
             href="/dashboard/agencies"
-            className="inline-flex items-center justify-center bg-[#176B3A] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
           >
-            Agence la plus proche
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+            <span>Agence la plus proche</span>
           </Link>
           <Link
             href="/dashboard/agencies#assistance"
-            className="inline-flex items-center justify-center border border-[#176B3A] bg-white px-5 py-3.5 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 border border-[#176B3A] bg-white px-5 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
           >
-            Appeler l'assistance routière
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            <span>Appeler l'assistance routière</span>
           </Link>
         </div>
 
@@ -361,9 +367,12 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
                 type="button"
                 onClick={detectGpsLocation}
                 disabled={locating}
-                className="border border-[#D5DED6] bg-[#F8FAF7] px-3 py-1 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EDF5EC]"
+                className="inline-flex items-center gap-1.5 border border-[#D5DED6] bg-[#F8FAF7] px-3 py-1.5 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EDF5EC]"
               >
-                {locating ? 'Localisation...' : '📍 Utiliser ma position GPS'}
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {locating ? 'Localisation...' : 'Utiliser ma position GPS'}
+                </span>
               </button>
             </div>
 

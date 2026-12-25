@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
 export default function QuoteStatusControls({
@@ -30,7 +31,7 @@ export default function QuoteStatusControls({
     })
     setSaving(false)
     if (!error) {
-      setMsg('Mis à jour ✓')
+      setMsg('Mis à jour')
       router.refresh()
     }
   }
@@ -62,7 +63,12 @@ export default function QuoteStatusControls({
       >
         {saving ? '...' : 'Enregistrer'}
       </button>
-      {msg && <span className="text-xs font-semibold text-[#176B3A]">{msg}</span>}
+      {msg && (
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{msg}</span>
+        </span>
+      )}
     </div>
   )
 }

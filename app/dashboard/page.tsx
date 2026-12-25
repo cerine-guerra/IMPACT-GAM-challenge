@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
+import { getServerLocale } from '@/lib/i18n-server'
+import { tKey } from '@/lib/translations'
 import PortalHeader from '@/components/portal-header'
 import RenewalInfoModal from './renewal-info-modal'
 import AddPolicyModal from '@/components/add-policy-modal'
@@ -108,6 +110,8 @@ export default async function DashboardPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
 
   // 1. Verify the authenticated user
   const {
@@ -200,51 +204,50 @@ export default async function DashboardPage() {
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-                Tableau de bord
+                {t('dash.tag')}
               </p>
 
-              <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-                Bonjour, {fullName}.
+              <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+                {t('dash.hello')} {fullName}.
               </h1>
 
               <p className="mt-2 text-sm leading-6 text-[#718075]">
                 {accountType === 'client'
-                  ? 'Retrouvez vos contrats GAM, suivez vos sinistres et gérez vos démarches en ligne.'
-                  : 'Bienvenue dans votre espace prospect GAM : demandez un devis adapté à votre budget ou consultez les informations utiles.'}
+                  ? t('dash.clientSub')
+                  : t('dash.prospectSub')}
               </p>
 
               <div className="mt-4 inline-flex border border-[#D5E6D5] bg-[#EFF7ED] px-3 py-1.5 text-xs font-semibold text-[#28613B]">
                 {accountType === 'client'
-                  ? 'Compte client vérifié'
-                  : 'Compte prospect'}
+                  ? t('dash.verifiedClient')
+                  : t('dash.prospectAccount')}
               </div>
             </div>
 
             {accountType === 'client' && (
-              <div className="grid grid-cols-3 gap-3 sm:min-w-[340px]">
-                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#176B3A]">
+              <div className="grid w-full grid-cols-3 gap-2.5 sm:w-auto sm:min-w-[340px] sm:gap-3">
+                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-3 text-center sm:p-4">
+                  <p className="text-xl font-bold text-[#176B3A] sm:text-2xl">
                     {policies.length}
                   </p>
-                  <p className="mt-1 text-xs text-[#718075]">
-                    Contrat{policies.length > 1 ? 's' : ''}
+                  <p className="mt-1 text-[11px] text-[#718075] sm:text-xs">
+                    {t('dash.statPolicies')}
                   </p>
                 </div>
-                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#176B3A]">
+                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-3 text-center sm:p-4">
+                  <p className="text-xl font-bold text-[#176B3A] sm:text-2xl">
                     {activeClaimsCount}
                   </p>
-                  <p className="mt-1 text-xs text-[#718075]">
-                    Sinistre{activeClaimsCount > 1 ? 's' : ''} en cours
+                  <p className="mt-1 text-[11px] text-[#718075] sm:text-xs">
+                    {t('dash.statClaims')}
                   </p>
                 </div>
-                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#176B3A]">
+                <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-3 text-center sm:p-4">
+                  <p className="text-xl font-bold text-[#176B3A] sm:text-2xl">
                     {openComplaintsCount}
                   </p>
-                  <p className="mt-1 text-xs text-[#718075]">
-                    Ticket{openComplaintsCount > 1 ? 's' : ''} ouvert
-                    {openComplaintsCount > 1 ? 's' : ''}
+                  <p className="mt-1 text-[11px] text-[#718075] sm:text-xs">
+                    {t('dash.statTickets')}
                   </p>
                 </div>
               </div>
@@ -336,10 +339,10 @@ export default async function DashboardPage() {
               <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold text-[#174B2D]">
-                    Mes contrats ({policies.length})
+                    {t('dash.myPolicies')} ({policies.length})
                   </h2>
                   <p className="mt-1 text-sm text-[#718075]">
-                    Informations détaillées des contrats vérifiés et liés à votre compte.
+                    {t('dash.myPoliciesSub')}
                   </p>
                 </div>
 
@@ -384,42 +387,42 @@ export default async function DashboardPage() {
 
                       <div className="mt-5 space-y-3 border-t border-[#E5EBE5] pt-4 text-sm">
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Assuré / Titulaire</span>
-                          <span className="text-right font-semibold text-[#174B2D]">
+                          <span className="text-[#718075]">{t('dash.policyHolder')}</span>
+                          <span className="text-end font-semibold text-[#174B2D]">
                             {policy.client_name || fullName}
                           </span>
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Type de contrat</span>
-                          <span className="text-right font-medium text-[#26392D]">
+                          <span className="text-[#718075]">{t('dash.contractType')}</span>
+                          <span className="text-end font-medium text-[#26392D]">
                             {policy.contract_type || '—'}
                           </span>
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Formule</span>
-                          <span className="text-right font-medium text-[#26392D]">
+                          <span className="text-[#718075]">{t('dash.pack')}</span>
+                          <span className="text-end font-medium text-[#26392D]">
                             {policy.insurance_pack || '—'}
                           </span>
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Agence</span>
-                          <span className="text-right font-medium text-[#26392D]">
+                          <span className="text-[#718075]">{t('dash.agency')}</span>
+                          <span className="text-end font-medium text-[#26392D]">
                             {policy.agency_name || '—'}
                           </span>
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Date de début</span>
+                          <span className="text-[#718075]">{t('dash.startDate')}</span>
                           <span className="font-medium text-[#26392D]">
                             {policy.start_date || '—'}
                           </span>
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Date d'expiration</span>
+                          <span className="text-[#718075]">{t('dash.expiryDate')}</span>
                           <span className="font-medium text-[#26392D]">
                             {policy.expiry_date || '—'}
                           </span>
@@ -427,8 +430,8 @@ export default async function DashboardPage() {
 
                         {hasVehicle && isAuto && (
                           <div className="flex justify-between gap-4">
-                            <span className="text-[#718075]">Véhicule</span>
-                            <span className="text-right font-medium text-[#26392D]">
+                            <span className="text-[#718075]">{t('dash.vehicle')}</span>
+                            <span className="text-end font-medium text-[#26392D]">
                               {[policy.vehicle_make, policy.vehicle_model]
                                 .filter(Boolean)
                                 .join(' ') || 'Véhicule'}
@@ -441,9 +444,9 @@ export default async function DashboardPage() {
 
                         {/* Renewal countdown (fixed: negative check before <= 10!) */}
                         <div className="flex justify-between gap-4 border-t border-[#E5EBE5] pt-3">
-                          <span className="text-[#718075]">Renouvellement</span>
+                          <span className="text-[#718075]">{t('dash.renewal')}</span>
                           <span
-                            className={`text-right font-semibold ${
+                            className={`text-end font-semibold ${
                               renewal.daysRemaining !== null &&
                               renewal.daysRemaining < 0
                                 ? 'text-red-700'
@@ -458,7 +461,7 @@ export default async function DashboardPage() {
                         </div>
 
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Prime</span>
+                          <span className="text-[#718075]">{t('dash.premium')}</span>
                           <span className="font-semibold text-[#174B2D]">
                             {policy.premium_dzd !== null
                               ? `${Number(policy.premium_dzd).toLocaleString('fr-FR')} DA`

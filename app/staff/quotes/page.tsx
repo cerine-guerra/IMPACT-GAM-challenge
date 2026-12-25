@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import LanguageSwitcher from '@/components/language-switcher'
 import QuoteStatusControls from './quote-status-controls'
 
 export const instant = false
@@ -39,21 +40,24 @@ export default async function StaffQuotesPage() {
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
       <header className="border-b border-[#DCE4DC] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <p className="text-xs font-bold uppercase text-[#6D963F]">
               GAM Assurance · Personnel
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-[#174B2D]">
+            <h1 className="mt-1 text-xl font-bold text-[#174B2D] sm:text-2xl">
               Gestion des devis ({quotes.length})
             </h1>
           </div>
-          <Link
-            href="/staff"
-            className="text-sm font-semibold text-[#176B3A] hover:underline"
-          >
-            ← Tableau de bord staff
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <LanguageSwitcher />
+            <Link
+              href="/staff"
+              className="text-sm font-semibold text-[#176B3A] hover:underline"
+            >
+              ← Tableau de bord staff
+            </Link>
+          </div>
         </div>
         <div className="h-1 bg-[#176B3A]" />
       </header>
