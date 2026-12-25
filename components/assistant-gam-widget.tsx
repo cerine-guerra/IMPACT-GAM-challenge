@@ -166,7 +166,7 @@ export default function AssistantGamWidget() {
                     : 'me-4 border border-[#DCE4DC] bg-white text-[#17251C]'
                 }`}
               >
-                <p className="whitespace-pre-wrap">{msg.text}</p>
+                <p dir="auto" className="whitespace-pre-wrap">{msg.text}</p>
 
                 {msg.redactionsCount && msg.redactionsCount > 0 ? (
                   <p className="mt-2 flex items-center gap-1.5 border-t border-[#E5EBE5] pt-1.5 text-[11px] font-medium text-[#80691C]">

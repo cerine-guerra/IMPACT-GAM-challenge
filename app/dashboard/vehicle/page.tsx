@@ -2,8 +2,8 @@ import { redirect } from 'next/navigation'
 import { io } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getServerLocale } from '@/lib/i18n-server'
-import { tKey } from '@/lib/translations'
 import PortalHeader from '@/components/portal-header'
+import PageIntro from '@/components/page-intro'
 import VehicleLogbookClient, {
   type VehicleLogbookEntry,
 } from './vehicle-logbook-client'
@@ -15,7 +15,6 @@ export default async function VehicleLogbookPage() {
 
   const supabase = await createClient()
   const locale = await getServerLocale()
-  const t = (key: string) => tKey(locale, key)
 
   const {
     data: { user },
@@ -48,17 +47,12 @@ export default async function VehicleLogbookPage() {
       <PortalHeader accountType="client" activePath="vehicle" />
 
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-        <section className="mb-8">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-            {t('vehicle.tag')}
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
-            {t('vehicle.title')}
-          </h1>
-          <p className="mt-2 text-sm text-[#718075]">
-            {t('vehicle.sub')}
-          </p>
-        </section>
+        <PageIntro
+          initialLocale={locale}
+          tagKey="vehicle.tag"
+          titleKey="vehicle.title"
+          subKey="vehicle.sub"
+        />
 
         <VehicleLogbookClient entries={entries} />
       </div>

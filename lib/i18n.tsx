@@ -8,28 +8,30 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { normalizeLocale, tKey, type Locale } from './translations'
 
 type LanguageContextValue = {
   locale: Locale
+  hydrated: boolean
   dir: 'ltr' | 'rtl'
   setLocale: (next: Locale) => void
   t: (key: string) => string
 }
-
-const LanguageContext = createContext<LanguageContextValue>({
-  locale: 'fr',
-  dir: 'ltr',
-  setLocale: () => {},
-  t: (key) => tKey('fr', key),
-})
 
 const DOC_TITLES: Record<Locale, string> = {
   fr: 'Impact GAM | Espace Client',
   en: 'Impact GAM | Customer Portal',
   ar: 'Impact GAM | فضاء الزبون',
 }
+
+const LanguageContext = createContext<LanguageContextValue>({
+  locale: 'fr',
+  hydrated: false,
+  dir: 'ltr',
+  setLocale: () => {},
+  t: (key) => tKey('fr', key),
+})
 
 export function LanguageProvider({
   initialLocale = 'fr',
@@ -39,7 +41,9 @@ export function LanguageProvider({
   children: ReactNode
 }) {
   const router = useRouter()
+  const pathname = usePathname()
   const [locale, setLocaleState] = useState<Locale>(initialLocale)
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
     const saved =
@@ -52,14 +56,24 @@ export function LanguageProvider({
         : null
     const resolved = normalizeLocale(cookieMatch?.[1] || saved || initialLocale)
     setLocaleState(resolved)
+    setHydrated(true)
     document.documentElement.lang = resolved
     document.documentElement.dir = resolved === 'ar' ? 'rtl' : 'ltr'
     document.title = DOC_TITLES[resolved]
   }, [initialLocale])
 
+  // Keep lang, dir, and document.title in sync across App Router page transitions
+  useEffect(() => {
+    if (!hydrated || typeof document === 'undefined') return
+    document.documentElement.lang = locale
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
+    document.title = DOC_TITLES[locale]
+  }, [locale, pathname, hydrated])
+
   const setLocale = useCallback(
     (next: Locale) => {
       setLocaleState(next)
+      setHydrated(true)
       if (typeof window !== 'undefined') {
         window.localStorage.setItem('impact-gam-lang', next)
       }
@@ -80,6 +94,7 @@ export function LanguageProvider({
     <LanguageContext.Provider
       value={{
         locale,
+        hydrated,
         dir: locale === 'ar' ? 'rtl' : 'ltr',
         setLocale,
         t,
