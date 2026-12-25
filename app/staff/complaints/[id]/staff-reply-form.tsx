@@ -1,15 +1,67 @@
-
 'use client'
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import type { Locale } from '@/lib/translations'
+
+const COPY: Record<
+  Locale,
+  {
+    lenErr: string
+    sendErr: string
+    sentOk: string
+    title: string
+    sub: string
+    label: string
+    placeholder: string
+    sending: string
+    sendBtn: string
+  }
+> = {
+  fr: {
+    lenErr: 'Le message doit contenir entre 1 et 5000 caractères.',
+    sendErr: 'Impossible d’envoyer votre réponse. Veuillez réessayer.',
+    sentOk: 'Votre réponse a été envoyée avec succès.',
+    title: 'Répondre au client',
+    sub: 'Votre réponse apparaîtra dans l’historique de la réclamation du client.',
+    label: 'Votre réponse',
+    placeholder: 'Rédigez votre réponse au client...',
+    sending: 'Envoi en cours...',
+    sendBtn: 'Envoyer la réponse',
+  },
+  en: {
+    lenErr: 'The message must be between 1 and 5,000 characters.',
+    sendErr: 'Unable to send your reply. Please try again.',
+    sentOk: 'Your reply was sent successfully.',
+    title: 'Reply to customer',
+    sub: 'Your reply will appear in the customer’s complaint history.',
+    label: 'Your reply',
+    placeholder: 'Write your reply to the customer...',
+    sending: 'Sending...',
+    sendBtn: 'Send reply',
+  },
+  ar: {
+    lenErr: 'يجب أن تتراوح الرسالة بين 1 و 5000 حرف.',
+    sendErr: 'تعذر إرسال ردّك. يرجى المحاولة مجدداً.',
+    sentOk: 'تم إرسال ردّك بنجاح.',
+    title: 'الرد على الزبون',
+    sub: 'سيظهر ردّك في سجل محادثات الشكوى لدى الزبون.',
+    label: 'ردّك',
+    placeholder: 'اكتب ردّك للزبون هنا...',
+    sending: 'جاري الإرسال...',
+    sendBtn: 'إرسال الرد',
+  },
+}
 
 export default function StaffReplyForm({
   complaintId,
 }: {
   complaintId: string
 }) {
+  const { locale } = useLanguage()
+  const c = COPY[locale]
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -27,7 +79,7 @@ export default function StaffReplyForm({
     const trimmedMessage = message.trim()
 
     if (trimmedMessage.length < 1 || trimmedMessage.length > 5000) {
-      setError('Le message doit contenir entre 1 et 5000 caractères.')
+      setError(c.lenErr)
       return
     }
 
@@ -45,13 +97,13 @@ export default function StaffReplyForm({
 
     if (replyError) {
       console.error('Staff reply error:', replyError.message)
-      setError('Impossible d’envoyer votre réponse. Veuillez réessayer.')
+      setError(c.sendErr)
       return
     }
 
     setMessage('')
-    setSuccess('Votre réponse a été envoyée avec succès.')
-    
+    setSuccess(c.sentOk)
+
     try {
       const notificationResponse = await fetch(
         '/api/complaints/staff-notification',
@@ -67,34 +119,30 @@ export default function StaffReplyForm({
           }),
         }
       )
-    
+
       if (!notificationResponse.ok) {
         console.error('Customer reply notification failed.')
       }
     } catch (notificationError) {
       console.error('Customer reply notification error:', notificationError)
     }
-    
+
     router.refresh()
   }
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6">
-      <h3 className="text-lg font-bold text-gray-900">
-        Répondre au client
-      </h3>
+    <section className="border border-[#DCE4DC] bg-white p-6">
+      <h3 className="text-lg font-bold text-[#174B2D]">{c.title}</h3>
 
-      <p className="mt-1 text-sm text-gray-500">
-        Votre réponse apparaîtra dans l’historique de la réclamation du client.
-      </p>
+      <p className="mt-1 text-sm text-[#718075]">{c.sub}</p>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div>
           <label
             htmlFor="staff-message"
-            className="mb-2 block text-sm font-medium text-gray-700"
+            className="mb-2 block text-sm font-medium text-[#174B2D]"
           >
-            Votre réponse
+            {c.label}
           </label>
 
           <textarea
@@ -103,25 +151,25 @@ export default function StaffReplyForm({
             onChange={(e) => setMessage(e.target.value)}
             rows={5}
             maxLength={5000}
-            placeholder="Rédigez votre réponse au client..."
+            placeholder={c.placeholder}
             disabled={loading}
             required
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none focus:border-[#176B3A] focus:ring-2 focus:ring-[#176B3A]/10 disabled:bg-gray-100"
+            className="w-full border border-[#D5DED6] bg-white px-4 py-3 text-sm text-[#17251C] outline-none placeholder:text-gray-400 focus:border-[#176B3A] disabled:bg-gray-100"
           />
 
-          <p className="mt-1 text-right text-xs text-gray-400">
+          <p className="mt-1 text-end text-xs text-gray-400">
             {message.length}/5000
           </p>
         </div>
 
         {error && (
-          <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </p>
         )}
 
         {success && (
-          <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
+          <p className="border border-green-200 bg-green-50 p-3 text-sm text-green-700">
             {success}
           </p>
         )}
@@ -129,9 +177,9 @@ export default function StaffReplyForm({
         <button
           type="submit"
           disabled={loading || !message.trim()}
-          className="rounded-lg bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-[44px] bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? 'Envoi en cours...' : 'Envoyer la réponse'}
+          {loading ? c.sending : c.sendBtn}
         </button>
       </form>
     </section>

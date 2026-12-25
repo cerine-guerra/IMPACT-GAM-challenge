@@ -1,6 +1,51 @@
-
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeLocale, type Locale } from '@/lib/translations'
+import {
+  checkRateLimit,
+  verifySameOrigin,
+} from '@/lib/api-security'
+
+const PRE_ERR: Record<Locale, Record<string, string>> = {
+  fr: {
+    auth: 'Authentification requise.',
+    invalidRef: 'Référence de pré-déclaration invalide.',
+    fetchErr: 'Impossible de récupérer la pré-déclaration.',
+    notFound: 'Pré-déclaration introuvable.',
+    dup: 'Notification déjà envoyée pour cette pré-déclaration.',
+    profileErr: 'Impossible de récupérer les informations client.',
+    configErr: 'Configuration Mailjet incomplète.',
+    sendFail: 'La déclaration est enregistrée, mais l’e-mail n’a pas pu être envoyé.',
+    ok: 'Notification de pré-déclaration acceptée par Mailjet.',
+    internal: 'Erreur inattendue lors de l’envoi de la notification.',
+  },
+  en: {
+    auth: 'Authentication required.',
+    invalidRef: 'Invalid declaration reference.',
+    fetchErr: 'Could not retrieve the declaration.',
+    notFound: 'Declaration not found.',
+    dup: 'Notification already dispatched for this pre-declaration.',
+    profileErr: 'Could not retrieve customer information.',
+    configErr: 'Mailjet configuration is incomplete.',
+    sendFail: 'The declaration was saved, but the email could not be sent.',
+    ok: 'Pre-declaration notification accepted by Mailjet.',
+    internal: 'An unexpected error occurred while sending the notification.',
+  },
+  ar: {
+    auth: 'المصادقة مطلوبة.',
+    invalidRef: 'مرجع التصريح المسبق غير صالح.',
+    fetchErr: 'تعذر استرجاع التصريح المسبق.',
+    notFound: 'التصريح المسبق غير موجود.',
+    dup: 'تم إرسال الإشعار مسبقاً لهذا التصريح.',
+    profileErr: 'تعذر استرجاع بيانات الزبون.',
+    configErr: 'إعدادات البريد غير مكتملة.',
+    sendFail: 'تم حفظ التصريح المسبق ولكن تعذر إرسال البريد الإلكتروني.',
+    ok: 'تم قبول إشعار التصريح المسبق بنجاح.',
+    internal: 'حدث خطأ غير متوقع أثناء إرسال الإشعار.',
+  },
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => {
@@ -17,8 +62,15 @@ function escapeHtml(value: string) {
 }
 
 export async function POST(request: Request) {
+  const cookieStore = await cookies()
+  const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
+  const m = PRE_ERR[locale]
+
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: m.auth }, { status: 403 })
+  }
+
   try {
-    // 1. Authenticate the user
     const supabase = await createClient()
 
     const {
@@ -27,15 +79,16 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser()
 
     if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Authentication required.' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: m.auth }, { status: 401 })
     }
 
-    // 2. Read the declaration reference
-    const body = await request.json()
-    const declarationId = body.declarationId
+    const rl = checkRateLimit(`predecl-notif:${user.id}`, 10, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: m.sendFail }, { status: 429 })
+    }
+
+    const body = await request.json().catch(() => null)
+    const declarationId = body?.declarationId
 
     if (
       typeof declarationId !== 'string' ||
@@ -43,23 +96,15 @@ export async function POST(request: Request) {
         declarationId
       )
     ) {
-      return NextResponse.json(
-        { error: 'Invalid declaration reference.' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: m.invalidRef }, { status: 400 })
     }
 
-    // 3. Retrieve only declarations belonging to this user
     const { data: declarations, error: declarationError } =
       await supabase.rpc('get_my_pre_declarations')
 
     if (declarationError) {
       console.error('Declaration retrieval error:', declarationError)
-
-      return NextResponse.json(
-        { error: 'Could not retrieve the declaration.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.fetchErr }, { status: 500 })
     }
 
     const declaration = declarations?.find(
@@ -68,13 +113,27 @@ export async function POST(request: Request) {
     )
 
     if (!declaration) {
-      return NextResponse.json(
-        { error: 'Declaration not found.' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: m.notFound }, { status: 404 })
     }
 
-    // 4. Retrieve the authenticated customer's name
+    const idempotencyKey = `pre-declaration-agency-${declarationId}`
+    const admin = createAdminClient()
+
+    const { data: existingLog } = await admin
+      .from('email_dispatch_logs')
+      .select('id, status')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle()
+
+    if (existingLog?.status === 'sent') {
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        message: m.dup,
+        declarationId,
+      })
+    }
+
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('first_name, last_name')
@@ -82,13 +141,9 @@ export async function POST(request: Request) {
       .single()
 
     if (profileError || !profile) {
-      return NextResponse.json(
-        { error: 'Could not retrieve customer information.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.profileErr }, { status: 500 })
     }
 
-    // 5. Read Mailjet configuration
     const apiKey = process.env.MAILJET_API_KEY
     const secretKey = process.env.MAILJET_SECRET_KEY
     const fromEmail = process.env.MAILJET_FROM_EMAIL
@@ -96,13 +151,9 @@ export async function POST(request: Request) {
     const toEmail = process.env.MAILJET_TEST_TO_EMAIL
 
     if (!apiKey || !secretKey || !fromEmail || !toEmail) {
-      return NextResponse.json(
-        { error: 'Mailjet configuration is incomplete.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.configErr }, { status: 500 })
     }
 
-    // 6. Prepare the email
     const fullName = `${profile.first_name} ${profile.last_name}`
     const comments = declaration.comments || 'Aucun commentaire'
     const agency = declaration.agency_name || 'Non renseignée'
@@ -151,61 +202,81 @@ Commentaires : ${comments}
 Cette pré-déclaration ne constitue pas une déclaration officielle de sinistre.
     `
 
-    // 7. Send through Mailjet
-    const credentials = Buffer.from(
-      `${apiKey}:${secretKey}`
-    ).toString('base64')
+    const credentials = Buffer.from(`${apiKey}:${secretKey}`).toString('base64')
 
-    const mailjetResponse = await fetch(
-      'https://api.mailjet.com/v3.1/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${credentials}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          Messages: [
-            {
-              From: {
-                Email: fromEmail,
-                Name: fromName,
-              },
-              To: [{ Email: toEmail }],
-              Subject: `Impact GAM - Pré-déclaration ${declaration.declaration_id}`,
-              TextPart: textPart,
-              HTMLPart: html,
-            },
-          ],
-        }),
-      }
-    )
+    const mailjetResponse = await fetch('https://api.mailjet.com/v3.1/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${credentials}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        Messages: [
+          {
+            From: { Email: fromEmail, Name: fromName },
+            To: [{ Email: toEmail }],
+            Subject: `Impact GAM - Pré-déclaration ${declaration.declaration_id}`,
+            TextPart: textPart,
+            HTMLPart: html,
+          },
+        ],
+      }),
+    })
 
     const result = await mailjetResponse.json()
 
-    if (
-      !mailjetResponse.ok ||
-      result?.Messages?.[0]?.Status !== 'success'
-    ) {
+    if (!mailjetResponse.ok || result?.Messages?.[0]?.Status !== 'success') {
       console.error('Mailjet error:', result)
 
-      return NextResponse.json(
-        { error: 'The declaration was saved, but the email could not be sent.' },
-        { status: 502 }
+      await admin.from('email_dispatch_logs').upsert(
+        {
+          idempotency_key: idempotencyKey,
+          event_type: 'pre_declaration_agency',
+          recipient_email: toEmail,
+          status: 'failed',
+          provider_response: JSON.stringify(result).slice(0, 1000),
+        },
+        { onConflict: 'idempotency_key' }
       )
+
+      return NextResponse.json({ error: m.sendFail }, { status: 502 })
     }
+
+    // Record email sent timestamp & dispatch log + in-app notification
+    await supabase.rpc('mark_pre_declaration_email_sent', {
+      p_declaration_id: declarationId,
+    })
+
+    await admin.from('email_dispatch_logs').upsert(
+      {
+        idempotency_key: idempotencyKey,
+        event_type: 'pre_declaration_agency',
+        recipient_email: toEmail,
+        status: 'sent',
+        provider_response: 'accepted',
+      },
+      { onConflict: 'idempotency_key' }
+    )
+
+    await admin.from('notifications').upsert(
+      {
+        user_id: user.id,
+        type: 'pre_declaration',
+        title: `Pré-déclaration enregistrée (${declaration.policy_number})`,
+        body: `Votre pré-déclaration a été transmise à ${agency}. N’oubliez pas de vous présenter en agence sous 6 jours ouvrables.`,
+        link: '/dashboard/claims',
+        idempotency_key: `notif-predecl-${declarationId}`,
+      },
+      { onConflict: 'idempotency_key' }
+    )
 
     return NextResponse.json({
       success: true,
-      message: 'Pre-declaration notification accepted by Mailjet.',
+      message: m.ok,
       declarationId,
     })
   } catch (error) {
     console.error('Pre-declaration notification error:', error)
-
-    return NextResponse.json(
-      { error: 'An unexpected error occurred while sending the notification.' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: m.internal }, { status: 500 })
   }
 }

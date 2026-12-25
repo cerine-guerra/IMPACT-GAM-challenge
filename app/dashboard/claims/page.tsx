@@ -1,10 +1,15 @@
-
-/* eslint-disable react/no-unescaped-entities */
-
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
+import { ArrowRight, CheckCircle2, Plus } from 'lucide-react'
+import { getServerLocale } from '@/lib/i18n-server'
+import { getDateLocale, tKey, type Locale } from '@/lib/translations'
+import { translateContractType } from '@/lib/gam-data'
+import PortalHeader from '@/components/portal-header'
+import PreDeclarationDocChecklist, {
+  type UploadedPreDeclarationDoc,
+} from '@/components/pre-declaration-doc-checklist'
 
 export const instant = false
 
@@ -26,37 +31,197 @@ type Claim = {
   }[]
 }
 
-type PreDeclarationDocument = {
-  document_id: string
-  document_type: string
-  file_name: string
-  storage_path: string
-  mime_type: string
-  file_size_bytes: number
-  status: string
-  created_at: string
-  download_url: string | null
-}
-
 type PreDeclaration = {
   declaration_id: string
+  policy_id: string
   policy_number: string
+  contract_type: string | null
   incident_date: string
   incident_location: string
   comments: string | null
   submitted_at: string
   agency_name: string | null
   agency_email_sent_at: string | null
-  documents: PreDeclarationDocument[]
+  documents: UploadedPreDeclarationDoc[]
   documents_error: boolean
+}
+
+const UI: Record<
+  Locale,
+  {
+    activeClaimsTitle: (n: number) => string
+    activeClaimsHint: string
+    loadClaimsErr: string
+    retryLater: string
+    noActiveClaimsTitle: string
+    noActiveClaimsDesc: string
+    fileNumber: string
+    policyNumber: string
+    incidentDate: string
+    registration: string
+    agency: string
+    notProvided: string
+    nextStep: string
+    noNextStep: string
+    statusHistory: (n: number) => string
+    viewFullFile: string
+    preDeclTag: string
+    preDeclTitle: (n: number) => string
+    preDeclSub: string
+    loadPreDeclErr: string
+    noPreDeclTitle: string
+    noPreDeclDesc: string
+    reference: string
+    preDeclBadge: string
+    gamPolicy: string
+    branch: string
+    location: string
+    submittedOn: string
+    comment: string
+    agencyNotif: string
+    sentOn: (d: string) => string
+    pendingNotif: string
+    sixDaysReminder: string
+    loadDocsErr: string
+    footer: string
+  }
+> = {
+  fr: {
+    activeClaimsTitle: (n) => `Sinistres en cours (${n})`,
+    activeClaimsHint:
+      'Les dossiers clôturés sont automatiquement masqués de cette liste active.',
+    loadClaimsErr: 'Impossible de charger vos sinistres.',
+    retryLater: 'Veuillez réessayer ultérieurement.',
+    noActiveClaimsTitle: 'Aucun sinistre en cours',
+    noActiveClaimsDesc:
+      'Vous n’avez actuellement aucun dossier de sinistre actif associé à vos contrats.',
+    fileNumber: 'Numéro de dossier',
+    policyNumber: 'Numéro de police',
+    incidentDate: 'Date de survenance',
+    registration: 'Immatriculation',
+    agency: 'Agence',
+    notProvided: 'Non renseignée',
+    nextStep: 'Prochaine étape',
+    noNextStep: 'Aucune information communiquée.',
+    statusHistory: (n) => `Historique des statuts (${n})`,
+    viewFullFile: 'Consulter le dossier complet',
+    preDeclTag: 'Pré-déclarations & Suivi documentaire',
+    preDeclTitle: (n) => `Mes pré-déclarations (${n})`,
+    preDeclSub:
+      'Consultez pour chaque pré-déclaration les pièces attendues, leur statut de vérification et déposez les justificatifs manquants.',
+    loadPreDeclErr: 'Impossible de charger vos pré-déclarations.',
+    noPreDeclTitle: 'Aucune pré-déclaration enregistrée',
+    noPreDeclDesc:
+      'Vos prochaines pré-déclarations apparaîtront ici avec le suivi des pièces attendues.',
+    reference: 'Référence',
+    preDeclBadge: 'Pré-déclaration',
+    gamPolicy: 'Police GAM',
+    branch: 'Branche',
+    location: 'Lieu',
+    submittedOn: 'Enregistrée le',
+    comment: 'Commentaire',
+    agencyNotif: 'Notification agence',
+    sentOn: (d) => `Envoyée le ${d}`,
+    pendingNotif: 'En attente / non enregistrée',
+    sixDaysReminder:
+      'Rappel : vous disposez de 6 jours ouvrables pour vous présenter en agence GAM afin d’effectuer la déclaration officielle.',
+    loadDocsErr:
+      'Impossible de charger les pièces justificatives pour le moment.',
+    footer: 'Impact GAM · Espace client sécurisé',
+  },
+  en: {
+    activeClaimsTitle: (n) => `Active claims (${n})`,
+    activeClaimsHint:
+      'Closed claim files are automatically hidden from this active list.',
+    loadClaimsErr: 'Unable to load your claims.',
+    retryLater: 'Please try again later.',
+    noActiveClaimsTitle: 'No active claims',
+    noActiveClaimsDesc:
+      'You currently have no active claim files linked to your policies.',
+    fileNumber: 'Claim number',
+    policyNumber: 'Policy number',
+    incidentDate: 'Incident date',
+    registration: 'License plate',
+    agency: 'Agency',
+    notProvided: 'Not provided',
+    nextStep: 'Next step',
+    noNextStep: 'No information provided yet.',
+    statusHistory: (n) => `Status history (${n})`,
+    viewFullFile: 'View full claim file',
+    preDeclTag: 'Pre-declarations & Document tracking',
+    preDeclTitle: (n) => `My pre-declarations (${n})`,
+    preDeclSub:
+      'Review expected documents and their verification status for each pre-declaration, and upload any missing files.',
+    loadPreDeclErr: 'Unable to load your pre-declarations.',
+    noPreDeclTitle: 'No pre-declarations recorded',
+    noPreDeclDesc:
+      'Your upcoming pre-declarations will appear here along with expected document tracking.',
+    reference: 'Reference',
+    preDeclBadge: 'Pre-declaration',
+    gamPolicy: 'GAM Policy',
+    branch: 'Line of business',
+    location: 'Location',
+    submittedOn: 'Submitted on',
+    comment: 'Comments',
+    agencyNotif: 'Agency notification',
+    sentOn: (d) => `Sent on ${d}`,
+    pendingNotif: 'Pending / not recorded',
+    sixDaysReminder:
+      'Reminder: you have 6 working days to visit your GAM agency to complete the official claim declaration.',
+    loadDocsErr: 'Unable to load supporting documents at the moment.',
+    footer: 'Impact GAM · Secure customer portal',
+  },
+  ar: {
+    activeClaimsTitle: (n) => `الحوادث قيد المعالجة (${n})`,
+    activeClaimsHint: 'يتم إخفاء الملفات المغلقة تلقائياً من هذه القائمة النشطة.',
+    loadClaimsErr: 'تعذر تحميل ملفات الحوادث الخاصة بك.',
+    retryLater: 'يرجى المحاولة لاحقاً.',
+    noActiveClaimsTitle: 'لا توجد حوادث جارية',
+    noActiveClaimsDesc: 'لا يوجد لديك حالياً أي ملف حادث نشط مرتبط بعقودك.',
+    fileNumber: 'رقم الملف',
+    policyNumber: 'رقم العقد',
+    incidentDate: 'تاريخ وقوع الحادث',
+    registration: 'رقم التسجيل',
+    agency: 'الوكالة',
+    notProvided: 'غير محدد',
+    nextStep: 'الخطوة التالية',
+    noNextStep: 'لا توجد معلومات متاحة حالياً.',
+    statusHistory: (n) => `سجل الحالات (${n})`,
+    viewFullFile: 'عرض الملف الكامل',
+    preDeclTag: 'التصريحات المسبقة ومتابعة الوثائق',
+    preDeclTitle: (n) => `تصريحاتي المسبقة (${n})`,
+    preDeclSub:
+      'اطّلع لكل تصريح مسبق على الوثائق المطلوبة وحالة التحقق منها، وأرفق الوثائق الناقصة.',
+    loadPreDeclErr: 'تعذر تحميل التصريحات المسبقة.',
+    noPreDeclTitle: 'لا توجد تصريحات مسبقة مسجلة',
+    noPreDeclDesc:
+      'ستظهر تصريحاتك المسبقة القادمة هنا مع متابعة حالة الوثائق المطلوبة.',
+    reference: 'المرجع',
+    preDeclBadge: 'تصريح مسبق',
+    gamPolicy: 'عقد GAM',
+    branch: 'الفرع',
+    location: 'المكان',
+    submittedOn: 'تاريخ التسجيل',
+    comment: 'ملاحظات',
+    agencyNotif: 'إشعار الوكالة',
+    sentOn: (d) => `أُرسل بتاريخ ${d}`,
+    pendingNotif: 'قيد الانتظار / غير مسجل',
+    sixDaysReminder:
+      'تذكير: لديك مهلة 6 أيام عمل للتوجه إلى وكالة GAM لإتمام التصريح الرسمي بالحادث.',
+    loadDocsErr: 'تعذر تحميل الوثائق المرفقة في الوقت الحالي.',
+    footer: 'Impact GAM · فضاء الزبائن المؤمّن',
+  },
 }
 
 export default async function ClaimsPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const t = (key: string) => tKey(locale, key)
+  const ui = UI[locale]
+  const dateLocale = getDateLocale(locale)
 
-  // 1. Verify authentication
   const {
     data: { user },
     error: authError,
@@ -66,7 +231,6 @@ export default async function ClaimsPage() {
     redirect('/login')
   }
 
-  // 2. Verify client profile
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('requested_account_type, client_verified_at')
@@ -82,7 +246,6 @@ export default async function ClaimsPage() {
     redirect('/dashboard')
   }
 
-  // 3. Verify legal acknowledgement
   const { data: acknowledgement } = await supabase
     .from('terms_acceptances')
     .select('id')
@@ -95,20 +258,14 @@ export default async function ClaimsPage() {
     redirect('/register?status=incomplete')
   }
 
-  // 4. Retrieve authenticated user's claims
   const { data, error } = await supabase.rpc('get_my_claims')
-
   if (error) {
     console.error('Claims retrieval error:', error.message)
   }
-
   const claims = (data || []) as Claim[]
 
-  // 5. Retrieve authenticated user's pre-declarations
-  const {
-    data: preDeclarationData,
-    error: preDeclarationError,
-  } = await supabase.rpc('get_my_pre_declarations')
+  const { data: preDeclarationData, error: preDeclarationError } =
+    await supabase.rpc('get_my_pre_declarations')
 
   if (preDeclarationError) {
     console.error(
@@ -122,55 +279,28 @@ export default async function ClaimsPage() {
     'documents' | 'documents_error'
   >[]
 
-  // 6. Retrieve documents belonging to each authenticated user's declaration
   const preDeclarations: PreDeclaration[] = await Promise.all(
     rawPreDeclarations.map(async (declaration) => {
-      const {
-        data: documentData,
-        error: documentError,
-      } = await supabase.rpc('get_my_pre_declaration_documents', {
-        p_declaration_id: declaration.declaration_id,
-      })
+      const { data: documentData, error: documentError } = await supabase.rpc(
+        'get_my_pre_declaration_documents',
+        { p_declaration_id: declaration.declaration_id }
+      )
 
       if (documentError) {
         console.error(
           `Document retrieval error for declaration ${declaration.declaration_id}:`,
           documentError.message
         )
-
-        return {
-          ...declaration,
-          documents: [],
-          documents_error: true,
-        }
+        return { ...declaration, documents: [], documents_error: true }
       }
 
-      const typedDocuments = (documentData || []) as {
-        document_id: string
-        document_type: string
-        file_name: string
-        storage_path: string
-        mime_type: string
-        file_size_bytes: number
-        status: string
-        created_at: string
-      }[]
+      const typedDocuments = (documentData || []) as UploadedPreDeclarationDoc[]
 
-      const documents: PreDeclarationDocument[] = await Promise.all(
+      const documents: UploadedPreDeclarationDoc[] = await Promise.all(
         typedDocuments.map(async (document) => {
-          const {
-            data: signedUrlData,
-            error: signedUrlError,
-          } = await supabase.storage
+          const { data: signedUrlData } = await supabase.storage
             .from('pre-declaration-documents')
-            .createSignedUrl(document.storage_path, 300)
-
-          if (signedUrlError) {
-            console.error(
-              `Signed URL error for document ${document.document_id}:`,
-              signedUrlError.message
-            )
-          }
+            .createSignedUrl(document.storage_path || '', 300)
 
           return {
             ...document,
@@ -179,405 +309,170 @@ export default async function ClaimsPage() {
         })
       )
 
-      return {
-        ...declaration,
-        documents,
-        documents_error: false,
-      }
+      return { ...declaration, documents, documents_error: false }
     })
   )
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-      {/* Header */}
-      <header className="border-b border-[#E1E8E0] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center bg-[#176B3A] text-sm font-black text-white">
-              GAM
-            </div>
+      <PortalHeader accountType="client" activePath="claims" />
 
-            <div>
-              <p className="text-sm font-bold tracking-wide text-[#174B2D]">
-                IMPACT GAM
-              </p>
-              <p className="text-xs text-[#718075]">Espace personnel</p>
-            </div>
+      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
+        <section className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
+              {t('claims.tag')}
+            </p>
+            <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+              {t('claims.title')}
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-[#718075]">
+              {t('claims.sub')}
+            </p>
           </div>
 
           <Link
-            href="/dashboard"
-            className="border border-[#D5DED6] px-4 py-2 text-sm font-semibold text-[#287044] transition hover:bg-[#F4F6F2]"
+            href="/dashboard/claims/new"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
           >
-            Retour au tableau de bord
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{t('claims.newBtn')}</span>
           </Link>
-        </div>
-
-        <div className="h-1 bg-[#176B3A]" />
-      </header>
-
-      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-        {/* Page introduction */}
-        <section>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-            Suivi et accompagnement
-          </p>
-
-          <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-            Mes sinistres
-          </h1>
-
-          <p className="mt-3 text-sm leading-6 text-[#718075]">
-            Consultez l'état de vos dossiers et suivez les différentes
-            étapes de leur traitement.
-          </p>
-
-          <div className="mt-6">
-            <Link
-              href="/dashboard/claims/new"
-              className="inline-flex items-center justify-center bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
-            >
-              + Effectuer une pré-déclaration
-            </Link>
-          </div>
         </section>
 
-        {/* Claims section */}
-        {error ? (
-          <section className="mt-8 border border-red-200 bg-white p-7">
-            <h2 className="font-bold text-red-700">
-              Impossible de charger vos sinistres.
+        {/* Active claims section */}
+        <section className="mt-8">
+          <div className="border-b border-[#DCE4DC] pb-3">
+            <h2 className="text-xl font-bold text-[#174B2D]">
+              {ui.activeClaimsTitle(claims.length)}
             </h2>
-
-            <p className="mt-2 text-sm text-[#718075]">
-              Veuillez réessayer ultérieurement.
-            </p>
-          </section>
-        ) : claims.length === 0 ? (
-          <section className="mt-8 border border-[#DCE4DC] bg-white px-6 py-14 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center bg-[#EFF7ED] text-2xl text-[#176B3A]">
-              ✓
-            </div>
-
-            <h2 className="mt-5 text-lg font-bold text-[#174B2D]">
-              Aucun sinistre en cours
-            </h2>
-
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#718075]">
-              Vous n'avez actuellement aucun dossier de sinistre actif
-              associé à vos contrats.
-            </p>
-          </section>
-        ) : (
-          <section className="mt-8 grid gap-5 md:grid-cols-2">
-            {claims.map((claim) => (
-              <article
-                key={claim.claim_id}
-                className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)]"
-              >
-                {/* Claim heading */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
-                      Numéro de dossier
-                    </p>
-
-                    <Link
-                      href={`/dashboard/claims/${claim.claim_id}`}
-                      className="mt-1 inline-block text-lg font-bold text-[#174B2D] underline decoration-transparent underline-offset-4 transition hover:text-[#287044] hover:decoration-[#287044]"
-                    >
-                      {claim.claim_number}
-                    </Link>
-                  </div>
-
-                  <span className="border border-[#D5E6D5] bg-[#EFF7ED] px-2 py-1 text-xs font-semibold text-[#28613B]">
-                    {claim.status}
-                  </span>
-                </div>
-
-                {/* Claim information */}
-                <div className="mt-5 space-y-3 border-t border-[#E5EBE5] pt-4 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#718075]">
-                      Numéro de police
-                    </span>
-                    <span className="text-right font-medium">
-                      {claim.policy_number}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#718075]">
-                      Date du sinistre
-                    </span>
-                    <span className="font-medium">
-                      {claim.incident_date || 'Non renseignée'}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#718075]">
-                      Immatriculation
-                    </span>
-                    <span className="font-medium">
-                      {claim.vehicle_registration || 'Non renseignée'}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#718075]">Agence</span>
-                    <span className="text-right font-medium">
-                      {claim.agency_name || 'Non renseignée'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Next step */}
-                <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                    Prochaine étape
-                  </p>
-
-                  <p className="mt-2 text-sm leading-6 text-[#26392D]">
-                    {claim.next_step || 'Aucune information communiquée.'}
-                  </p>
-                </div>
-
-                {/* Claim detail navigation */}
-                <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                  <Link
-                    href={`/dashboard/claims/${claim.claim_id}`}
-                    className="inline-flex w-full items-center justify-center border border-[#176B3A] px-4 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
-                  >
-                    Consulter le dossier →
-                  </Link>
-                </div>
-              </article>
-            ))}
-          </section>
-        )}
-
-        {/* Pre-declarations section */}
-        <section className="mt-14">
-          <div className="border-b border-[#DCE4DC] pb-4">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-              Déclarations et accompagnement
-            </p>
-
-            <h2 className="mt-2 text-2xl font-bold text-[#174B2D]">
-              Mes pré-déclarations
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-[#718075]">
-              Retrouvez les informations relatives aux incidents que vous avez
-              pré-déclarés.
-            </p>
+            <p className="mt-1 text-xs text-[#718075]">{ui.activeClaimsHint}</p>
           </div>
 
-          {preDeclarationError ? (
-            <div className="mt-6 border border-red-200 bg-white p-6">
-              <p className="text-sm text-red-700">
-                Impossible de charger vos pré-déclarations.
-              </p>
+          {error ? (
+            <div className="mt-5 border border-red-200 bg-white p-7">
+              <h3 className="font-bold text-red-700">{ui.loadClaimsErr}</h3>
+              <p className="mt-2 text-sm text-[#718075]">{ui.retryLater}</p>
             </div>
-          ) : preDeclarations.length === 0 ? (
-            <div className="mt-6 border border-[#DCE4DC] bg-white px-6 py-10 text-center">
-              <h3 className="font-bold text-[#174B2D]">
-                Aucune pré-déclaration enregistrée
+          ) : claims.length === 0 ? (
+            <div className="mt-5 border border-[#DCE4DC] bg-white px-6 py-12 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
+                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 text-base font-bold text-[#174B2D]">
+                {ui.noActiveClaimsTitle}
               </h3>
-
-              <p className="mt-2 text-sm text-[#718075]">
-                Vos prochaines pré-déclarations apparaîtront ici.
+              <p className="mx-auto mt-1 max-w-md text-sm text-[#718075]">
+                {ui.noActiveClaimsDesc}
               </p>
             </div>
           ) : (
-            <div className="mt-6 grid gap-5 md:grid-cols-2">
-              {preDeclarations.map((declaration) => (
+            <div className="mt-5 grid gap-5 md:grid-cols-2">
+              {claims.map((claim) => (
                 <article
-                  key={declaration.declaration_id}
+                  key={claim.claim_id}
                   className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)]"
                 >
-                  {/* Declaration heading */}
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
-                        Référence
+                        {ui.fileNumber}
                       </p>
-
-                      <h3 className="mt-1 break-all text-sm font-bold text-[#174B2D]">
-                        {declaration.declaration_id}
-                      </h3>
+                      <Link
+                        href={`/dashboard/claims/${claim.claim_id}`}
+                        className="mt-1 inline-block text-lg font-bold text-[#174B2D] hover:text-[#287044] hover:underline"
+                      >
+                        {claim.claim_number}
+                      </Link>
                     </div>
 
-                    <span className="border border-[#E8DCA8] bg-[#FBF7E8] px-2 py-1 text-xs font-semibold text-[#80691C]">
-                      Pré-déclaration
+                    <span className="border border-[#D5E6D5] bg-[#EFF7ED] px-2.5 py-1 text-xs font-semibold text-[#28613B]">
+                      {claim.status}
                     </span>
                   </div>
 
-                  {/* Declaration information */}
-                  <div className="mt-5 space-y-3 border-t border-[#E5EBE5] pt-4 text-sm">
+                  <div className="mt-5 space-y-2.5 border-t border-[#E5EBE5] pt-4 text-sm">
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">
-                        Numéro de police
-                      </span>
-
+                      <span className="text-[#718075]">{ui.policyNumber}</span>
+                      <span className="font-medium">{claim.policy_number}</span>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <span className="text-[#718075]">{ui.incidentDate}</span>
                       <span className="font-medium">
-                        {declaration.policy_number}
+                        {claim.incident_date
+                          ? new Date(
+                              `${claim.incident_date}T00:00:00`
+                            ).toLocaleDateString(dateLocale)
+                          : ui.notProvided}
                       </span>
                     </div>
-
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">
-                        Date de l'incident
-                      </span>
-
+                      <span className="text-[#718075]">{ui.registration}</span>
                       <span className="font-medium">
-                        {new Date(
-                          `${declaration.incident_date}T00:00:00`
-                        ).toLocaleDateString('fr-FR')}
+                        {claim.vehicle_registration || ui.notProvided}
                       </span>
                     </div>
-
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Lieu</span>
-
-                      <span className="text-right font-medium">
-                        {declaration.incident_location}
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">
-                        Date d'enregistrement
-                      </span>
-
-                      <span className="text-right font-medium">
-                        {new Date(
-                          declaration.submitted_at
-                        ).toLocaleDateString('fr-FR')}
-                      </span>
-                    </div>
-
-                    <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Agence</span>
-
-                      <span className="text-right font-medium">
-                        {declaration.agency_name || 'Non renseignée'}
+                      <span className="text-[#718075]">{ui.agency}</span>
+                      <span className="font-medium">
+                        {claim.agency_name || ui.notProvided}
                       </span>
                     </div>
                   </div>
 
-                  {/* Comments */}
-                  {declaration.comments && (
+                  <div className="mt-5 border-t border-[#E5EBE5] pt-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
+                      {ui.nextStep}
+                    </p>
+                    <p className="mt-1.5 text-sm leading-6 text-[#26392D]">
+                      {claim.next_step || ui.noNextStep}
+                    </p>
+                  </div>
+
+                  {claim.status_history && claim.status_history.length > 0 && (
                     <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                        Commentaire
+                      <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[#6D963F]">
+                        {ui.statusHistory(claim.status_history.length)}
                       </p>
-
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#526258]">
-                        {declaration.comments}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Agency notification */}
-                  <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                    <p className="text-xs font-semibold text-[#718075]">
-                      Notification à l'agence
-                    </p>
-
-                    <p className="mt-1 text-sm text-[#526258]">
-                      {declaration.agency_email_sent_at
-                        ? `Envoi enregistré le ${new Date(
-                            declaration.agency_email_sent_at
-                          ).toLocaleDateString('fr-FR')}`
-                        : "Aucun envoi à l’agence enregistré pour le moment."}
-                    </p>
-                  </div>
-
-                  {/* Uploaded supporting documents */}
-                  <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                        Documents justificatifs
-                      </h4>
-
-                      <span className="text-xs text-[#89958C]">
-                        {declaration.documents.length}{' '}
-                        {declaration.documents.length > 1
-                          ? 'document(s)'
-                          : 'document'}
-                      </span>
-                    </div>
-
-                    {declaration.documents_error ? (
-                      <p className="mt-3 text-sm text-red-700">
-                        Impossible de charger les documents pour le moment.
-                        Veuillez actualiser la page.
-                      </p>
-                    ) : declaration.documents.length === 0 ? (
-                      <p className="mt-3 text-sm text-[#89958C]">
-                        Aucun document téléversé pour cette pré-déclaration.
-                      </p>
-                    ) : (
-                      <div className="mt-3 space-y-3">
-                        {declaration.documents.map((document) => (
+                      <div className="space-y-3">
+                        {claim.status_history.slice(0, 3).map((entry, idx) => (
                           <div
-                            key={document.document_id}
-                            className="border border-[#E5EBE5] bg-[#F8FAF7] p-3"
+                            key={`${claim.claim_id}-h-${idx}`}
+                            className="relative border-s-2 border-[#DCE8D9] ps-4"
                           >
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <p className="break-words text-sm font-semibold text-[#26392D]">
-                                  {document.file_name}
-                                </p>
-
-                                <p className="mt-1 text-xs text-[#718075]">
-                                  Catégorie : {document.document_type}
-                                </p>
-
-                                <p className="mt-1 text-xs text-[#89958C]">
-                                  Ajouté le{' '}
-                                  {new Date(
-                                    document.created_at
-                                  ).toLocaleDateString('fr-FR')}
-                                </p>
-                              </div>
-
-                              <span className="shrink-0 border border-[#E8DCA8] bg-[#FBF7E8] px-2 py-1 text-xs font-semibold text-[#80691C]">
-                                {document.status === 'pending'
-                                  ? 'En attente'
-                                  : document.status}
+                            <span className="absolute -start-[5px] top-1 h-2 w-2 rounded-full bg-[#6E9E3E]" />
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-[#174B2D]">
+                                {entry.status}
+                              </span>
+                              <span className="text-[#89958C]">
+                                {new Date(entry.recorded_at).toLocaleDateString(
+                                  dateLocale
+                                )}
                               </span>
                             </div>
-
-                            {document.download_url ? (
-                              <a
-                                href={document.download_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-[#287044] underline underline-offset-4 transition hover:text-[#174B2D]"
-                              >
-                                Consulter le document
-                                <span aria-hidden="true">↗</span>
-                              </a>
-                            ) : (
-                              <p className="mt-3 text-xs text-[#89958C]">
-                                Lien temporaire indisponible. Actualisez la page
-                                pour réessayer.
+                            {entry.public_note && (
+                              <p className="mt-1 text-xs text-[#718075]">
+                                {entry.public_note}
                               </p>
                             )}
                           </div>
                         ))}
                       </div>
-                    )}
+                    </div>
+                  )}
 
-                    <p className="mt-3 text-xs leading-5 text-[#89958C]">
-                      Les documents affichés correspondent aux fichiers
-                      téléversés pour cette pré-déclaration. Les catégories et
-                      statuts présentés ne constituent pas une liste officielle
-                      de GAM.
-                    </p>
+                  <div className="mt-5 border-t border-[#E5EBE5] pt-4">
+                    <Link
+                      href={`/dashboard/claims/${claim.claim_id}`}
+                      className="inline-flex w-full items-center justify-center gap-1.5 border border-[#176B3A] px-4 py-2.5 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+                    >
+                      <span>{ui.viewFullFile}</span>
+                      <ArrowRight
+                        className="h-4 w-4 rtl:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </Link>
                   </div>
                 </article>
               ))}
@@ -585,10 +480,154 @@ export default async function ClaimsPage() {
           )}
         </section>
 
-        {/* Footer */}
-        <p className="mt-10 text-center text-xs text-[#89958C]">
-          Impact GAM · Espace client sécurisé
-        </p>
+        {/* Pre-declarations & Expected Documents Section */}
+        <section className="mt-14">
+          <div className="border-b border-[#DCE4DC] pb-4">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
+              {ui.preDeclTag}
+            </p>
+            <h2 className="mt-2 text-2xl font-bold text-[#174B2D]">
+              {ui.preDeclTitle(preDeclarations.length)}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#718075]">
+              {ui.preDeclSub}
+            </p>
+          </div>
+
+          {preDeclarationError ? (
+            <div className="mt-6 border border-red-200 bg-white p-6">
+              <p className="text-sm text-red-700">{ui.loadPreDeclErr}</p>
+            </div>
+          ) : preDeclarations.length === 0 ? (
+            <div className="mt-6 border border-[#DCE4DC] bg-white px-6 py-10 text-center">
+              <h3 className="font-bold text-[#174B2D]">{ui.noPreDeclTitle}</h3>
+              <p className="mt-2 text-sm text-[#718075]">{ui.noPreDeclDesc}</p>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-6">
+              {preDeclarations.map((declaration) => (
+                <article
+                  key={declaration.declaration_id}
+                  className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)]"
+                >
+                  <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+                    <div>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
+                            {ui.reference}
+                          </p>
+                          <h3 className="mt-1 break-all text-sm font-bold text-[#174B2D]">
+                            {declaration.declaration_id}
+                          </h3>
+                        </div>
+
+                        <span className="border border-[#E8DCA8] bg-[#FBF7E8] px-2.5 py-1 text-xs font-semibold text-[#80691C]">
+                          {ui.preDeclBadge}
+                        </span>
+                      </div>
+
+                      <div className="mt-5 space-y-2.5 border-t border-[#E5EBE5] pt-4 text-sm">
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">{ui.gamPolicy}</span>
+                          <span className="font-semibold text-[#174B2D]">
+                            {declaration.policy_number}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">{ui.branch}</span>
+                          <span className="font-medium">
+                            {declaration.contract_type
+                              ? translateContractType(
+                                  declaration.contract_type,
+                                  locale
+                                )
+                              : ui.notProvided}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">
+                            {ui.incidentDate}
+                          </span>
+                          <span className="font-medium">
+                            {new Date(
+                              `${declaration.incident_date}T00:00:00`
+                            ).toLocaleDateString(dateLocale)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">{ui.location}</span>
+                          <span className="text-end font-medium">
+                            {declaration.incident_location}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">{ui.agency}</span>
+                          <span className="text-end font-medium">
+                            {declaration.agency_name || ui.notProvided}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#718075]">
+                            {ui.submittedOn}
+                          </span>
+                          <span className="font-medium">
+                            {new Date(
+                              declaration.submitted_at
+                            ).toLocaleDateString(dateLocale)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {declaration.comments && (
+                        <div className="mt-4 border-t border-[#E5EBE5] pt-3">
+                          <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
+                            {ui.comment}
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-[#526258]">
+                            {declaration.comments}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-4 border-t border-[#E5EBE5] pt-3 text-xs text-[#718075]">
+                        {ui.agencyNotif}:{' '}
+                        <span className="font-semibold text-[#26392D]">
+                          {declaration.agency_email_sent_at
+                            ? ui.sentOn(
+                                new Date(
+                                  declaration.agency_email_sent_at
+                                ).toLocaleDateString(dateLocale)
+                              )
+                            : ui.pendingNotif}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 border-s-4 border-red-500 bg-red-50 p-3 text-xs text-red-800">
+                        {ui.sixDaysReminder}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-[#E5EBE5] pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
+                      {declaration.documents_error ? (
+                        <p className="text-sm text-red-700">{ui.loadDocsErr}</p>
+                      ) : (
+                        <PreDeclarationDocChecklist
+                          declarationId={declaration.declaration_id}
+                          policyNumber={declaration.policy_number}
+                          contractType={declaration.contract_type}
+                          initialDocuments={declaration.documents}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <p className="mt-10 text-center text-xs text-[#89958C]">{ui.footer}</p>
       </div>
     </main>
   )

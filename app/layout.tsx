@@ -1,35 +1,60 @@
-
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next'
+import { Geist, Geist_Mono } from 'next/font/google'
+import { LanguageProvider } from '@/lib/i18n'
+import EngagementPrompts from '@/components/engagement-prompts'
+import './globals.css'
 
 const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+  variable: '--font-geist-sans',
+  subsets: ['latin'],
+})
 
 const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+  variable: '--font-geist-mono',
+  subsets: ['latin'],
+})
 
 export const metadata: Metadata = {
-  title: "Impact GAM | Espace Client",
+  title: 'Impact GAM | Espace Client',
   description:
-    "Votre espace client GAM Assurance : contrats, déclarations et services.",
-};
+    'Votre espace client GAM Assurance : contrats, déclarations et services.',
+  applicationName: 'Impact GAM',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Impact GAM',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#176B3A',
+}
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: React.ReactNode
 }>) {
   return (
     <html
       lang="fr"
+      dir="ltr"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="flex min-h-full flex-col overflow-x-hidden">
+        <LanguageProvider>
+          {children}
+          <EngagementPrompts />
+        </LanguageProvider>
+      </body>
     </html>
-  );
+  )
 }

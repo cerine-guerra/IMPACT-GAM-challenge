@@ -1,10 +1,12 @@
-
-/* eslint-disable react/no-unescaped-entities */
-
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import Link from 'next/link'
+import { CheckCircle2, MapPin, Phone } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import { translateContractType } from '@/lib/gam-data'
+import PreDeclarationDocChecklist from '@/components/pre-declaration-doc-checklist'
 
 type Policy = {
   policy_number: string
@@ -15,55 +17,83 @@ type Policy = {
   vehicle_registration: string | null
 }
 
-type DocumentRecord = {
-  document_id: string
-  document_type: string
-  file_name: string
-  mime_type: string
-  file_size_bytes: number
-  status: string
-  created_at: string
-}
-
 type Props = {
   fullName: string
   policies: Policy[]
 }
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024
-
-const ALLOWED_MIME_TYPES = [
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]
-
-export default function PreDeclarationForm({
-  fullName,
-  policies,
-}: Props) {
+export default function PreDeclarationForm({ fullName, policies }: Props) {
+  const { t, locale } = useLanguage()
   const [policyNumber, setPolicyNumber] = useState(
     policies[0]?.policy_number || ''
   )
   const [incidentDate, setIncidentDate] = useState('')
   const [incidentLocation, setIncidentLocation] = useState('')
   const [comments, setComments] = useState('')
+  const [draftRestored, setDraftRestored] = useState(false)
 
   const [loading, setLoading] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [reference, setReference] = useState('')
+
+  const DRAFT_KEY = 'impact-gam-predecl-draft-v1'
+
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY)
+        if (!raw) return
+        const parsed = JSON.parse(raw) as {
+          policyNumber?: string
+          incidentDate?: string
+          incidentLocation?: string
+          comments?: string
+        }
+        if (
+          parsed.policyNumber &&
+          policies.some((p) => p.policy_number === parsed.policyNumber)
+        ) {
+          setPolicyNumber(parsed.policyNumber)
+        }
+        if (parsed.incidentDate) setIncidentDate(parsed.incidentDate)
+        if (parsed.incidentLocation) setIncidentLocation(parsed.incidentLocation)
+        if (parsed.comments) setComments(parsed.comments)
+        if (parsed.incidentDate || parsed.incidentLocation || parsed.comments) {
+          setDraftRestored(true)
+        }
+      } catch {
+        // Ignore malformed draft
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [policies])
+
+  useEffect(() => {
+    if (reference) return
+    if (!incidentDate && !incidentLocation && !comments) return
+    try {
+      window.localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          policyNumber,
+          incidentDate,
+          incidentLocation,
+          comments,
+        })
+      )
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [policyNumber, incidentDate, incidentLocation, comments, reference])
 
   const [notificationStatus, setNotificationStatus] = useState<
     'sending' | 'sent' | 'failed' | null
   >(null)
-
-  // Document upload state
-  const [documentType, setDocumentType] = useState('')
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState('')
-  const [documents, setDocuments] = useState<DocumentRecord[]>([])
 
   const selectedPolicy = policies.find(
     (policy) => policy.policy_number === policyNumber
@@ -77,7 +107,6 @@ export default function PreDeclarationForm({
   ].join('-')
 
   const minimumDate = selectedPolicy?.start_date || '1900-01-01'
-
   const maximumDate = selectedPolicy?.expiry_date
     ? selectedPolicy.expiry_date < todayString
       ? selectedPolicy.expiry_date
@@ -86,12 +115,40 @@ export default function PreDeclarationForm({
 
   const isDateRangeValid = minimumDate <= maximumDate
 
+  function detectGpsLocation() {
+    if (!('geolocation' in navigator)) {
+      setError(t('claims.errGpsUnsupported'))
+      return
+    }
+
+    setLocating(true)
+    setError('')
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude.toFixed(5)
+        const lng = position.coords.longitude.toFixed(5)
+        setIncidentLocation((prev) =>
+          prev.trim()
+            ? `${prev.trim()} (GPS: ${lat}, ${lng})`
+            : `GPS: ${lat}, ${lng}`
+        )
+        setLocating(false)
+      },
+      () => {
+        setError(t('claims.errGpsDenied'))
+        setLocating(false)
+      },
+      { timeout: 8000 }
+    )
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
 
     if (!incidentDate) {
-      setError('Veuillez renseigner la date de l’incident.')
+      setError(t('claims.errDateRequired'))
       return
     }
 
@@ -100,17 +157,13 @@ export default function PreDeclarationForm({
       incidentDate < minimumDate ||
       incidentDate > maximumDate
     ) {
-      setError(
-        'La date doit être comprise entre la date de début du contrat et sa date de fin, sans dépasser aujourd’hui.'
-      )
+      setError(t('claims.errDateRange'))
       return
     }
 
     setLoading(true)
-
     const supabase = createClient()
 
-    // 1. Save the pre-declaration in Supabase
     const { data, error: submissionError } = await supabase.rpc(
       'submit_pre_declaration',
       {
@@ -123,364 +176,127 @@ export default function PreDeclarationForm({
 
     if (submissionError || !data) {
       setLoading(false)
-      setError(
-        submissionError?.message ||
-          'Une erreur est survenue lors de votre demande.'
-      )
+      setError(submissionError?.message || t('claims.loadErr'))
       return
     }
 
-    // 2. Display the saved declaration reference
     const declarationId = data as string
+    try {
+      window.localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      // Ignore
+    }
+    setDraftRestored(false)
     setReference(declarationId)
     setNotificationStatus('sending')
 
-    // 3. Automatically request the email notification
     try {
       const response = await fetch('/api/pre-declarations/notification', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          declarationId,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ declarationId }),
       })
-
       const result = await response.json()
-
-      if (response.ok && result.success === true) {
-        setNotificationStatus('sent')
-      } else {
-        console.error('Notification error:', result)
-        setNotificationStatus('failed')
-      }
-    } catch (notificationError) {
-      console.error('Notification request failed:', notificationError)
+      setNotificationStatus(
+        response.ok && result.success === true ? 'sent' : 'failed'
+      )
+    } catch {
       setNotificationStatus('failed')
     }
 
-    // The declaration remains saved regardless of email outcome
     setLoading(false)
-  }
-
-  async function handleDocumentUpload() {
-    setUploadError('')
-
-    if (!reference) {
-      setUploadError('Référence de pré-déclaration introuvable.')
-      return
-    }
-
-    if (!documentType.trim()) {
-      setUploadError('Veuillez renseigner le type de document.')
-      return
-    }
-
-    if (!selectedFile) {
-      setUploadError('Veuillez sélectionner un fichier.')
-      return
-    }
-
-    if (!ALLOWED_MIME_TYPES.includes(selectedFile.type)) {
-      setUploadError(
-        'Format non autorisé. Utilisez un fichier PDF, JPG, PNG ou WEBP.'
-      )
-      return
-    }
-
-    if (selectedFile.size <= 0 || selectedFile.size > MAX_FILE_SIZE) {
-      setUploadError('La taille du fichier ne doit pas dépasser 10 Mo.')
-      return
-    }
-
-    setUploading(true)
-
-    const supabase = createClient()
-
-    try {
-      // 1. Verify the authenticated user
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser()
-
-      if (userError || !user) {
-        throw new Error('Votre session a expiré. Veuillez vous reconnecter.')
-      }
-
-      // 2. Create a safe, unique storage path
-      const safeFileName =
-        selectedFile.name
-          .normalize('NFKD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-zA-Z0-9._-]/g, '_')
-          .slice(-180) || 'document'
-
-      const storagePath = [
-        user.id,
-        reference,
-        `${crypto.randomUUID()}-${safeFileName}`,
-      ].join('/')
-
-      // 3. Upload the actual file to private Storage
-      const { error: storageError } = await supabase.storage
-        .from('pre-declaration-documents')
-        .upload(storagePath, selectedFile, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: selectedFile.type,
-        })
-
-      if (storageError) {
-        throw new Error(storageError.message)
-      }
-
-      // 4. Register metadata through the secure RPC
-      const { data: documentId, error: registrationError } =
-        await supabase.rpc('register_pre_declaration_document', {
-          p_declaration_id: reference,
-          p_document_type: documentType.trim(),
-          p_file_name: selectedFile.name,
-          p_storage_path: storagePath,
-          p_mime_type: selectedFile.type,
-          p_file_size_bytes: selectedFile.size,
-        })
-
-      if (registrationError || !documentId) {
-        console.error('Document registration failed:', registrationError)
-        throw new Error(
-          registrationError?.message ||
-            'Le fichier a été téléversé, mais son enregistrement a échoué. Contactez le support.'
-        )
-      }
-
-      // 5. Display the confirmed document
-      setDocuments((previous) => [
-        {
-          document_id: documentId as string,
-          document_type: documentType.trim(),
-          file_name: selectedFile.name,
-          mime_type: selectedFile.type,
-          file_size_bytes: selectedFile.size,
-          status: 'pending',
-          created_at: new Date().toISOString(),
-        },
-        ...previous,
-      ])
-
-      setDocumentType('')
-      setSelectedFile(null)
-
-      const fileInput = document.getElementById(
-        'pre-declaration-file'
-      ) as HTMLInputElement | null
-
-      if (fileInput) {
-        fileInput.value = ''
-      }
-    } catch (uploadException) {
-      console.error('Document upload error:', uploadException)
-
-      setUploadError(
-        uploadException instanceof Error
-          ? uploadException.message
-          : 'Une erreur est survenue lors du téléversement.'
-      )
-    } finally {
-      setUploading(false)
-    }
   }
 
   if (reference) {
     return (
-      <section className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-7">
-        <div className="flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-2xl text-[#176B3A]">
-          ✓
+      <section className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-6 sm:p-7">
+        <div className="flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
 
         <div>
           <h2 className="text-xl font-bold text-[#174B2D]">
-            Pré-déclaration enregistrée
+            {t('claims.savedTitle')}
           </h2>
-
           <p className="mt-2 text-sm leading-6 text-[#718075]">
-            Votre pré-déclaration a bien été enregistrée.
+            {t('claims.savedBody')} <strong>{policyNumber}</strong>.
           </p>
         </div>
 
         <div className="border border-[#DCE4DC] bg-[#F4F6F2] p-4">
           <p className="text-xs font-semibold uppercase text-[#718075]">
-            Référence de votre demande
+            {t('claims.ref')}
           </p>
-          <p className="mt-2 break-all font-bold text-[#174B2D]">
-            {reference}
-          </p>
+          <p className="mt-2 break-all font-bold text-[#174B2D]">{reference}</p>
         </div>
 
-        {/* Email notification status */}
         <div className="border border-[#DCE4DC] bg-white p-4">
           <p className="text-sm font-semibold text-[#174B2D]">
-            Notification par e-mail
+            {t('claims.agencyNotif')}
           </p>
-
           {notificationStatus === 'sending' && (
-            <p className="mt-2 text-sm text-[#718075]">
-              Envoi de la notification en cours...
-            </p>
+            <p className="mt-2 text-sm text-[#718075]">{t('common.sending')}</p>
           )}
-
           {notificationStatus === 'sent' && (
-            <p className="mt-2 text-sm text-[#176B3A]">
-              ✓ Notification envoyée avec succès.
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-[#176B3A]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {t('claims.agencyNotifSent')} —{' '}
+                {selectedPolicy?.agency_name || ''}
+              </span>
             </p>
           )}
-
           {notificationStatus === 'failed' && (
-            <p className="mt-2 text-sm text-red-700">
-              Votre pré-déclaration est enregistrée, mais la notification
-              par e-mail n'a pas pu être envoyée. Votre demande reste
-              bien sauvegardée.
+            <p className="mt-2 text-sm text-amber-800">
+              {t('claims.agencyNotifPending')}
             </p>
           )}
         </div>
 
-        {/* Supporting documents */}
         <div className="border border-[#DCE4DC] p-5">
-          <h3 className="text-lg font-bold text-[#174B2D]">
-            Documents justificatifs
-          </h3>
-
-          <p className="mt-2 text-sm leading-6 text-[#718075]">
-            Vous pouvez joindre plusieurs documents à votre
-            pré-déclaration. Cette liste est proposée à titre
-            démonstratif et ne constitue pas une liste officielle
-            de documents exigés par GAM.
-          </p>
-
-          <div className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="document-type"
-                className="mb-2 block text-sm font-semibold text-[#435449]"
-              >
-                Type de document
-              </label>
-
-              <input
-                id="document-type"
-                type="text"
-                value={documentType}
-                onChange={(e) => setDocumentType(e.target.value)}
-                maxLength={80}
-                placeholder="Ex. Photos du véhicule, constat..."
-                className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="pre-declaration-file"
-                className="mb-2 block text-sm font-semibold text-[#435449]"
-              >
-                Sélectionner un fichier
-              </label>
-
-              <input
-                id="pre-declaration-file"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-                onChange={(e) =>
-                  setSelectedFile(e.target.files?.[0] || null)
-                }
-                className="w-full border border-[#DCE4DC] bg-white px-3 py-3 text-sm file:mr-3 file:border-0 file:bg-[#EFF7ED] file:px-3 file:py-2 file:font-semibold file:text-[#176B3A]"
-              />
-
-              <p className="mt-2 text-xs text-[#89958C]">
-                PDF, JPG, PNG ou WEBP — 10 Mo maximum par fichier.
-              </p>
-
-              {selectedFile && (
-                <p className="mt-2 break-all text-sm text-[#435449]">
-                  Fichier sélectionné : {selectedFile.name}
-                </p>
-              )}
-            </div>
-
-            {uploadError && (
-              <div className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {uploadError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleDocumentUpload}
-              disabled={uploading}
-              className="w-full bg-[#176B3A] px-5 py-3 font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {uploading
-                ? 'Téléversement en cours...'
-                : 'Ajouter ce document'}
-            </button>
-          </div>
-
-          {/* Uploaded document list */}
-          <div className="mt-7 border-t border-[#E5EBE5] pt-5">
-            <h4 className="font-semibold text-[#174B2D]">
-              Documents ajoutés ({documents.length})
-            </h4>
-
-            {documents.length === 0 ? (
-              <p className="mt-3 text-sm text-[#89958C]">
-                Aucun document ajouté pour le moment.
-              </p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                {documents.map((document) => (
-                  <div
-                    key={document.document_id}
-                    className="flex flex-col justify-between gap-3 border border-[#DCE4DC] bg-[#F9FAF8] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#174B2D]">
-                        {document.document_type}
-                      </p>
-
-                      <p className="mt-1 break-all text-xs text-[#718075]">
-                        {document.file_name}
-                      </p>
-
-                      <p className="mt-1 text-xs text-[#89958C]">
-                        {(document.file_size_bytes / (1024 * 1024)).toFixed(2)} Mo
-                      </p>
-                    </div>
-
-                    <span className="inline-flex w-fit items-center border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                      En attente
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <PreDeclarationDocChecklist
+            declarationId={reference}
+            policyNumber={policyNumber}
+            contractType={selectedPolicy?.contract_type || null}
+            initialDocuments={[]}
+          />
         </div>
 
-        <div className="border-l-4 border-red-500 bg-red-50 p-4">
+        <div className="border-s-4 border-red-600 bg-red-50 p-4">
           <p className="font-bold text-red-800">
-            Important : démarche obligatoire
+            {t('claims.mandatoryWarningTitle')}
           </p>
           <p className="mt-2 text-sm leading-6 text-red-800">
-            Vous devez vous présenter à l'agence GAM la plus proche
-            dans un délai de six jours ouvrables afin de procéder
-            à la déclaration officielle de votre sinistre.
+            {t('claims.sixDaysReminder')}
           </p>
         </div>
 
-        <p className="text-sm text-[#718075]">
-          Cette pré-déclaration ne constitue pas une déclaration
-          officielle de sinistre.
-        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Link
+            href="/dashboard/agencies"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+          >
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+            <span>{t('claims.nearestAgencyBtn')}</span>
+          </Link>
+          <Link
+            href="/dashboard/agencies#assistance"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 border border-[#176B3A] bg-white px-5 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+          >
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            <span>{t('claims.roadsideBtn')}</span>
+          </Link>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5EBE5] pt-4 text-xs text-[#718075]">
+          <span>{t('claims.notOfficialNotice')}</span>
+          <Link
+            href="/dashboard/claims"
+            className="font-semibold text-[#176B3A] underline"
+          >
+            {t('nav.backClaims')} →
+          </Link>
+        </div>
       </section>
     )
   }
@@ -490,46 +306,68 @@ export default function PreDeclarationForm({
       onSubmit={handleSubmit}
       className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)] sm:p-8"
     >
+      {draftRestored && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-2.5 text-xs text-[#176B3A]">
+          <span>
+            {locale === 'ar'
+              ? 'تمت استعادة مسودة التصريح المحفوظة محلياً على جهازك.'
+              : locale === 'en'
+                ? 'Your locally saved offline draft has been restored.'
+                : 'Votre brouillon enregistré localement a été restauré.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              window.localStorage.removeItem(DRAFT_KEY)
+              setIncidentDate('')
+              setIncidentLocation('')
+              setComments('')
+              setDraftRestored(false)
+            }}
+            className="font-semibold underline"
+          >
+            {locale === 'ar'
+              ? 'مسح المسودة'
+              : locale === 'en'
+                ? 'Clear draft'
+                : 'Effacer'}
+          </button>
+        </div>
+      )}
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
-          Informations de l'assuré
+          {t('claims.insuredInfo')}
         </h2>
-
         <div className="mt-4">
           <label className="mb-2 block text-sm font-semibold text-[#435449]">
-            Nom et prénom
+            {t('claims.fullName')}
           </label>
-
           <input
             value={fullName}
             readOnly
-            className="w-full border border-[#DCE4DC] bg-[#F4F6F2] px-4 py-3 text-sm text-[#718075]"
+            className="min-h-[44px] w-full border border-[#DCE4DC] bg-[#F4F6F2] px-4 py-3 text-sm text-[#718075]"
           />
         </div>
       </section>
 
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
-          Contrat concerné
+          {t('claims.policyConcerned')}
         </h2>
-
         <div className="mt-4">
           <label className="mb-2 block text-sm font-semibold text-[#435449]">
-            Numéro de police
+            {t('dash.policyNumber')}
           </label>
-
           <select
             value={policyNumber}
             onChange={(e) => setPolicyNumber(e.target.value)}
             required
-            className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
+            className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
           >
             {policies.map((policy) => (
-              <option
-                key={policy.policy_number}
-                value={policy.policy_number}
-              >
-                {policy.policy_number}
+              <option key={policy.policy_number} value={policy.policy_number}>
+                {policy.policy_number} —{' '}
+                {translateContractType(policy.contract_type, locale)}
               </option>
             ))}
           </select>
@@ -538,11 +376,16 @@ export default function PreDeclarationForm({
         {selectedPolicy && (
           <div className="mt-3 space-y-1 text-sm text-[#718075]">
             <p>
-              Agence : {selectedPolicy.agency_name || 'Non renseignée'}
+              {t('dash.contractType')} :{' '}
+              {translateContractType(selectedPolicy.contract_type, locale)}
             </p>
             <p>
-              Immatriculation :{' '}
-              {selectedPolicy.vehicle_registration || 'Non renseignée'}
+              {t('dash.agency')} :{' '}
+              {selectedPolicy.agency_name || t('common.notProvidedF')}
+            </p>
+            <p>
+              {t('claims.plate')} :{' '}
+              {selectedPolicy.vehicle_registration || t('common.notProvidedF')}
             </p>
           </div>
         )}
@@ -550,15 +393,13 @@ export default function PreDeclarationForm({
 
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
-          Informations sur l'incident
+          {t('claims.incidentInfo')}
         </h2>
-
         <div className="mt-4 space-y-5">
           <div>
             <label className="mb-2 block text-sm font-semibold text-[#435449]">
-              Date de l'incident
+              {t('claims.incidentDate')}
             </label>
-
             <input
               type="date"
               value={incidentDate}
@@ -567,86 +408,79 @@ export default function PreDeclarationForm({
               max={maximumDate}
               required
               disabled={!isDateRangeValid}
-              className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A] disabled:bg-[#F4F6F2]"
+              className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A] disabled:bg-[#F4F6F2]"
             />
-
             {!isDateRangeValid && (
               <p className="mt-2 text-sm text-red-600">
-                Les dates de validité de ce contrat ne permettent pas
-                de sélectionner une date d'incident.
+                {t('claims.errDateRange')}
               </p>
             )}
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-[#435449]">
-              Lieu de l'incident
-            </label>
-
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-sm font-semibold text-[#435449]">
+                {t('claims.location')}
+              </label>
+              <button
+                type="button"
+                onClick={detectGpsLocation}
+                disabled={locating}
+                className="inline-flex min-h-[34px] items-center gap-1.5 border border-[#D5DED6] bg-[#F8FAF7] px-3 py-1.5 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EDF5EC]"
+              >
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locating ? t('claims.locating') : t('claims.useGps')}</span>
+              </button>
+            </div>
             <input
               type="text"
               value={incidentLocation}
               onChange={(e) => setIncidentLocation(e.target.value)}
               maxLength={500}
               required
-              placeholder="Indiquez la ville, l'adresse ou le lieu..."
-              className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
+              placeholder={t('claims.locationPlaceholder')}
+              className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
             />
           </div>
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-[#435449]">
-              Commentaires complémentaires
+              {t('claims.commentsLabel')}
             </label>
-
             <textarea
               value={comments}
               onChange={(e) => setComments(e.target.value)}
               maxLength={5000}
               rows={5}
-              placeholder="Décrivez brièvement les circonstances de l'incident..."
+              placeholder={t('claims.commentsPlaceholder')}
               className="w-full resize-y border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
             />
           </div>
         </div>
       </section>
 
-      <div className="border-l-4 border-amber-500 bg-amber-50 p-4">
+      <div className="border-s-4 border-amber-500 bg-amber-50 p-4">
         <p className="font-bold text-amber-900">
-          Important : démarche obligatoire
+          {t('claims.mandatoryWarningTitle')}
         </p>
-
         <p className="mt-2 text-sm leading-6 text-amber-800">
-          Après l'envoi de votre pré-déclaration, vous devez vous
-          présenter à l'agence GAM la plus proche dans un délai de
-          six jours ouvrables afin de procéder à la déclaration
-          officielle de votre sinistre.
-        </p>
-
-        <p className="mt-2 text-xs text-amber-800">
-          La pré-déclaration ne remplace pas la déclaration officielle.
+          {t('claims.mandatoryWarningBody')}
         </p>
       </div>
 
       {error && (
         <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          Une erreur est survenue : {error}
+          {error}
         </div>
       )}
 
       <div className="border-t border-[#E5EBE5] pt-5">
-        <p className="mb-4 text-xs leading-5 text-[#89958C]">
-          En soumettant ce formulaire, vous transmettez une
-          pré-déclaration. Celle-ci ne remplace pas la déclaration
-          officielle auprès d'une agence GAM.
-        </p>
-
         <button
           type="submit"
           disabled={loading || !policyNumber}
-          className="w-full bg-[#176B3A] px-5 py-3 font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-[46px] w-full bg-[#176B3A] px-5 py-3 font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
         >
-          {loading ? 'Envoi en cours...' : 'Envoyer ma pré-déclaration'}
+          {loading ? t('common.sending') : t('claims.submitPreDecl')}
         </button>
       </div>
     </form>

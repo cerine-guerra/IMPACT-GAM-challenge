@@ -1,16 +1,56 @@
-
 'use client'
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import type { Locale } from '@/lib/translations'
 
-export default function ReplyForm({
-  complaintId,
-}: {
-  complaintId: string
-}) {
+const COPY: Record<
+  Locale,
+  {
+    lenErr: string
+    sendErr: string
+    label: string
+    placeholder: string
+    sentOk: string
+    sending: string
+    sendBtn: string
+  }
+> = {
+  fr: {
+    lenErr: 'Votre message doit contenir entre 1 et 5000 caractères.',
+    sendErr: 'Impossible d’envoyer votre message. Veuillez réessayer.',
+    label: 'Votre message',
+    placeholder: 'Écrivez votre message ici...',
+    sentOk: 'Votre message a été envoyé avec succès.',
+    sending: 'Envoi en cours...',
+    sendBtn: 'Envoyer le message',
+  },
+  en: {
+    lenErr: 'Your message must be between 1 and 5,000 characters.',
+    sendErr: 'Unable to send your message. Please try again.',
+    label: 'Your message',
+    placeholder: 'Write your message here...',
+    sentOk: 'Your message was sent successfully.',
+    sending: 'Sending...',
+    sendBtn: 'Send message',
+  },
+  ar: {
+    lenErr: 'يجب أن تتراوح رسالتك بين 1 و 5000 حرف.',
+    sendErr: 'تعذر إرسال رسالتك. يرجى المحاولة مجدداً.',
+    label: 'رسالتك',
+    placeholder: 'اكتب رسالتك هنا...',
+    sentOk: 'تم إرسال رسالتك بنجاح.',
+    sending: 'جاري الإرسال...',
+    sendBtn: 'إرسال الرسالة',
+  },
+}
+
+export default function ReplyForm({ complaintId }: { complaintId: string }) {
   const router = useRouter()
+  const { locale } = useLanguage()
+  const c = COPY[locale]
 
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -25,7 +65,7 @@ export default function ReplyForm({
     const trimmedMessage = message.trim()
 
     if (!trimmedMessage || trimmedMessage.length > 5000) {
-      setError('Votre message doit contenir entre 1 et 5000 caractères.')
+      setError(c.lenErr)
       return
     }
 
@@ -34,13 +74,10 @@ export default function ReplyForm({
     try {
       const supabase = createClient()
 
-      const { error: replyError } = await supabase.rpc(
-        'reply_to_complaint',
-        {
-          p_complaint_id: complaintId,
-          p_message: trimmedMessage,
-        }
-      )
+      const { error: replyError } = await supabase.rpc('reply_to_complaint', {
+        p_complaint_id: complaintId,
+        p_message: trimmedMessage,
+      })
 
       if (replyError) {
         throw replyError
@@ -51,9 +88,7 @@ export default function ReplyForm({
       router.refresh()
     } catch (err) {
       console.error('Complaint reply error:', err)
-      setError(
-        'Impossible d’envoyer votre message. Veuillez réessayer.'
-      )
+      setError(c.sendErr)
     } finally {
       setLoading(false)
     }
@@ -66,7 +101,7 @@ export default function ReplyForm({
           htmlFor="complaint-reply"
           className="mb-2 block text-sm font-semibold text-[#174B2D]"
         >
-          Votre message
+          {c.label}
         </label>
 
         <textarea
@@ -76,11 +111,11 @@ export default function ReplyForm({
           rows={5}
           maxLength={5000}
           required
-          placeholder="Écrivez votre message ici..."
+          placeholder={c.placeholder}
           className="w-full border border-[#D5DED6] bg-white px-4 py-3 text-sm text-[#174B2D] outline-none focus:border-[#176B3A]"
         />
 
-        <p className="mt-1 text-right text-xs text-[#718075]">
+        <p className="mt-1 text-end text-xs text-[#718075]">
           {message.length}/5000
         </p>
       </div>
@@ -93,16 +128,16 @@ export default function ReplyForm({
 
       {success && (
         <p className="border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-          Votre message a été envoyé avec succès.
+          {c.sentOk}
         </p>
       )}
 
       <button
         type="submit"
         disabled={loading || !message.trim()}
-        className="bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-50"
+        className="min-h-[44px] bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {loading ? 'Envoi en cours...' : 'Envoyer le message'}
+        {loading ? c.sending : c.sendBtn}
       </button>
     </form>
   )

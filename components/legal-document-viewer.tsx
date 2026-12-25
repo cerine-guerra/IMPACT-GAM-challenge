@@ -2,7 +2,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { useLanguage } from '@/lib/i18n'
 
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
@@ -19,6 +21,7 @@ interface LegalDocumentViewerProps {
 export default function LegalDocumentViewer({
   onReadingComplete,
 }: LegalDocumentViewerProps) {
+  const { t } = useLanguage()
   const containerRef = useRef<HTMLDivElement>(null)
 
   const [containerWidth, setContainerWidth] = useState(800)
@@ -63,14 +66,12 @@ export default function LegalDocumentViewer({
 
   return (
     <div className="space-y-4">
-      <div className="rounded border border-[#E7C85B] bg-[#FFFBEA] p-4">
+      <div className="border border-[#E7C85B] bg-[#FFFBEA] p-4">
         <p className="font-semibold text-[#174B2D]">
-          Documents juridiques de référence
+          {t('reg.legalBannerTitle')}
         </p>
         <p className="mt-1 text-sm text-gray-700">
-          Ces documents sont utilisés temporairement pour le prototype.
-          Ils ne constituent pas les conditions générales contractuelles
-          officielles de GAM Assurance.
+          {t('reg.legalBannerBody')}
         </p>
       </div>
 
@@ -88,8 +89,8 @@ export default function LegalDocumentViewer({
           <Document
             file="/documents/law-18-07.pdf"
             onLoadSuccess={({ numPages }) => setLaw18Pages(numPages)}
-            onLoadError={() => setError('Impossible de charger la loi 18-07.')}
-            loading={<p className="text-sm text-gray-600">Chargement du document...</p>}
+            onLoadError={() => setError(t('legal.err18'))}
+            loading={<p className="text-sm text-gray-600">{t('legal.loading')}</p>}
           >
             {Array.from({ length: law18Pages }, (_, index) => (
               <div key={`law18-${index}`} className="mb-4 flex justify-center">
@@ -112,8 +113,8 @@ export default function LegalDocumentViewer({
           <Document
             file="/documents/law-25-11.pdf"
             onLoadSuccess={({ numPages }) => setLaw25Pages(numPages)}
-            onLoadError={() => setError('Impossible de charger la loi 25-11.')}
-            loading={<p className="text-sm text-gray-600">Chargement du document...</p>}
+            onLoadError={() => setError(t('legal.err25'))}
+            loading={<p className="text-sm text-gray-600">{t('legal.loading')}</p>}
           >
             {Array.from({ length: law25Pages }, (_, index) => (
               <div key={`law25-${index}`} className="mb-4 flex justify-center">
@@ -137,13 +138,24 @@ export default function LegalDocumentViewer({
 
       <div className="flex items-center justify-between text-sm">
         <span className="text-gray-600">
-          {bothDocumentsLoaded
-            ? 'Veuillez consulter les deux documents jusqu’à la fin.'
-            : 'Chargement des documents en cours...'}
+          {bothDocumentsLoaded ? t('legal.scrollPrompt') : t('legal.loading')}
         </span>
 
-        <span className={readingComplete ? 'font-semibold text-[#176B3A]' : 'text-gray-500'}>
-          {readingComplete ? 'Lecture terminée ✓' : 'Lecture en cours'}
+        <span
+          className={
+            readingComplete
+              ? 'inline-flex items-center gap-1 font-semibold text-[#176B3A]'
+              : 'text-gray-500'
+          }
+        >
+          {readingComplete ? (
+            <>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>{t('legal.readingDone')}</span>
+            </>
+          ) : (
+            t('legal.readingInProgress')
+          )}
         </span>
       </div>
     </div>

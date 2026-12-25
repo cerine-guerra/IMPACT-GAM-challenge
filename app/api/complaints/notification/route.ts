@@ -1,22 +1,60 @@
 
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { normalizeLocale, type Locale } from '@/lib/translations'
+import {
+  checkRateLimit,
+  escapeHtml,
+  sendIdempotentMailjetEmail,
+  verifySameOrigin,
+} from '@/lib/api-security'
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (character) => {
-    const entities: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#039;',
-    }
-
-    return entities[character]
-  })
+const ERR: Record<Locale, Record<string, string>> = {
+  fr: {
+    auth: 'Authentification requise.',
+    invalidId: 'Référence de réclamation invalide.',
+    fetchErr: 'Impossible de récupérer la réclamation.',
+    notFound: 'Réclamation introuvable.',
+    profileErr: 'Impossible de récupérer le profil client.',
+    configErr: 'Service de notification indisponible.',
+    mailFail: 'L’envoi de l’e-mail de confirmation a échoué.',
+    ok: 'E-mail de confirmation envoyé.',
+    internal: 'Une erreur interne est survenue.',
+  },
+  en: {
+    auth: 'Authentication required.',
+    invalidId: 'Invalid complaint reference.',
+    fetchErr: 'Could not retrieve the complaint.',
+    notFound: 'Complaint not found.',
+    profileErr: 'Could not retrieve customer profile.',
+    configErr: 'Notification service unavailable.',
+    mailFail: 'Confirmation email could not be sent.',
+    ok: 'Confirmation email sent.',
+    internal: 'An internal error occurred.',
+  },
+  ar: {
+    auth: 'المصادقة مطلوبة.',
+    invalidId: 'مرجع الشكوى غير صالح.',
+    fetchErr: 'تعذر استرجاع بيانات الشكوى.',
+    notFound: 'الشكوى غير موجودة.',
+    profileErr: 'تعذر استرجاع الملف الشخصي للزبون.',
+    configErr: 'خدمة الإشعارات غير متوفرة حالياً.',
+    mailFail: 'فشل إرسال بريد التأكيد.',
+    ok: 'تم إرسال بريد التأكيد بنجاح.',
+    internal: 'حدث خطأ داخلي غير متوقع.',
+  },
 }
 
 export async function POST(request: Request) {
+  const cookieStore = await cookies()
+  const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
+  const m = ERR[locale]
+
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: m.auth }, { status: 403 })
+  }
+
   try {
     const supabase = await createClient()
 
@@ -27,10 +65,12 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser()
 
     if (authError || !user || !user.email) {
-      return NextResponse.json(
-        { error: 'Authentification requise.' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: m.auth }, { status: 401 })
+    }
+
+    const rl = checkRateLimit(`complaint-notif:${user.id}`, 10, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: m.mailFail }, { status: 429 })
     }
 
     // 2. Validate the complaint ID
@@ -43,10 +83,7 @@ export async function POST(request: Request) {
         complaintId
       )
     ) {
-      return NextResponse.json(
-        { error: 'Référence de réclamation invalide.' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: m.invalidId }, { status: 400 })
     }
 
     // 3. Retrieve only this customer's complaints
@@ -55,11 +92,7 @@ export async function POST(request: Request) {
 
     if (complaintsError || !Array.isArray(complaints)) {
       console.error('Complaint retrieval error:', complaintsError?.message)
-
-      return NextResponse.json(
-        { error: 'Impossible de récupérer la réclamation.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.fetchErr }, { status: 500 })
     }
 
     const complaint = complaints.find(
@@ -67,10 +100,7 @@ export async function POST(request: Request) {
     )
 
     if (!complaint) {
-      return NextResponse.json(
-        { error: 'Réclamation introuvable.' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: m.notFound }, { status: 404 })
     }
 
     // 4. Retrieve customer information
@@ -82,29 +112,10 @@ export async function POST(request: Request) {
 
     if (profileError || !profile) {
       console.error('Profile retrieval error:', profileError?.message)
-
-      return NextResponse.json(
-        { error: 'Impossible de récupérer le profil client.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.profileErr }, { status: 500 })
     }
 
-    // 5. Check Mailjet configuration
-    const apiKey = process.env.MAILJET_API_KEY
-    const secretKey = process.env.MAILJET_SECRET_KEY
-    const fromEmail = process.env.MAILJET_FROM_EMAIL
-    const fromName = process.env.MAILJET_FROM_NAME || 'Impact GAM'
-
-    if (!apiKey || !secretKey || !fromEmail) {
-      console.error('Mailjet configuration is incomplete.')
-
-      return NextResponse.json(
-        { error: 'Service de notification indisponible.' },
-        { status: 500 }
-      )
-    }
-
-    // 6. Prepare safe email content
+    // 5. Prepare safe email content
     const customerName = escapeHtml(
       `${profile.first_name} ${profile.last_name}`
     )
@@ -172,62 +183,30 @@ L'équipe Impact GAM
       </div>
     `
 
-    // 7. Send the confirmation email through Mailjet
-    const mailjetResponse = await fetch(
-      'https://api.mailjet.com/v3.1/send',
-      {
-        method: 'POST',
-        headers: {
-          Authorization:
-            `Basic ${Buffer.from(`${apiKey}:${secretKey}`).toString('base64')}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          Messages: [
-            {
-              From: {
-                Email: fromEmail,
-                Name: fromName,
-              },
-              To: [
-                {
-                  Email: user.email,
-                  Name: `${profile.first_name} ${profile.last_name}`,
-                },
-              ],
-              Subject: `Confirmation de votre réclamation ${complaint.complaint_number}`,
-              TextPart: textPart,
-              HTMLPart: htmlPart,
-            },
-          ],
-        }),
-      }
-    )
+    // 7. Send idempotent confirmation email through Mailjet with retry & audit log
+    const dispatch = await sendIdempotentMailjetEmail({
+      idempotencyKey: `complaint-confirmation:${complaint.id}`,
+      eventType: 'complaint_confirmation',
+      toEmail: user.email,
+      subject: `Confirmation de votre réclamation ${complaint.complaint_number}`,
+      textPart,
+      htmlPart,
+    })
 
-    const mailjetResult = await mailjetResponse.json()
-
-    if (
-      !mailjetResponse.ok ||
-      mailjetResult?.Messages?.[0]?.Status !== 'success'
-    ) {
-      console.error('Mailjet sending failed:', mailjetResult)
-
+    if (!dispatch.ok) {
       return NextResponse.json(
-        { error: 'L’envoi de l’email de confirmation a échoué.' },
-        { status: 502 }
+        { error: dispatch.error === 'config' ? m.configErr : m.mailFail },
+        { status: dispatch.error === 'config' ? 500 : 502 }
       )
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Email de confirmation envoyé.',
+      message: m.ok,
+      skippedDuplicate: dispatch.skippedDuplicate || false,
     })
   } catch (error) {
     console.error('Complaint notification error:', error)
-
-    return NextResponse.json(
-      { error: 'Une erreur interne est survenue.' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: m.internal }, { status: 500 })
   }
 }
