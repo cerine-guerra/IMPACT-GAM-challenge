@@ -262,7 +262,7 @@ export default function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="exemple@email.com"
+                    placeholder="name@example.com"
                     autoComplete="email"
                     required
                   />
@@ -305,7 +305,7 @@ export default function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="exemple@email.com"
+                    placeholder="name@example.com"
                     autoComplete="email"
                     required
                   />

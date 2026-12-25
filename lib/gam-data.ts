@@ -1145,13 +1145,17 @@ export function answerGamAssistantQuestion(
     rawQuestion,
     locale
   )
-  const q = redactedText
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
+  const normalizeForMatch = (input: string) =>
+    input
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/[ىئ]/g, 'ي')
+      .replace(/ؤ/g, 'و')
+
+  const q = normalizeForMatch(redactedText)
 
   const knowledgeRules: {
     keywords: string[]
@@ -1318,19 +1322,19 @@ export function answerGamAssistantQuestion(
     'approuv', 'valider mon indemnisation', 'rembourser', 'payer mon sinistre', 'indemniser',
     'approve my claim', 'approve my payout', 'claim payout', 'reimburse me', 'pay my claim',
     'الموافقه علي تعويض', 'تعويض بقيمه', 'صرف تعويض', 'اعتماد التعويض',
-  ].some((kw) => q.includes(kw))
+  ].some((kw) => q.includes(normalizeForMatch(kw)))
 
   const hasInsuranceContext = [
     'assur', 'gam', 'contrat', 'police', 'sinistre', 'devis', 'pack', 'formule', 'auto', 'habitation', 'voyage', 'vehicule', 'agence', 'reclamation', 'garantie', 'couverture', 'prime', 'vidange', 'pneu', 'controle technique', 'depannage', 'urgence', 'constat', 'permis', 'carte grise', 'pre-declaration', 'predeclaration', 'renouvel', 'ticket', 'loi', 'donnee',
     'insur', 'policy', 'contract', 'claim', 'quote', 'package', 'vehicle', 'car', 'home', 'travel', 'agency', 'complaint', 'coverage', 'premium', 'accident', 'renew', 'oil', 'tire', 'tyre', 'inspection', 'logbook', 'roadside', 'towing', 'emergency', 'document', 'upload', 'ticket', 'privacy', 'data', 'ai',
     'تامين', 'عقد', 'عقود', 'حادث', 'حوادث', 'تصريح', 'عرض', 'باقه', 'سياره', 'مركبه', 'سكن', 'سفر', 'وكاله', 'شكوي', 'ضمان', 'قسط', 'تجديد', 'وثيق', 'وثائق', 'مساعده', 'طوارئ', 'ذكاء', 'بيانات', 'قانون', 'زيت', 'صيانه', 'مراقبه', 'ارقام', 'نجده', 'رخصه', 'بطاقه', 'تذكره',
-  ].some((kw) => q.includes(kw))
+  ].some((kw) => q.includes(normalizeForMatch(kw)))
 
   const matched =
     asksForBindingDecision || !hasInsuranceContext
       ? []
       : knowledgeRules.filter((rule) =>
-          rule.keywords.some((kw) => q.includes(kw))
+          rule.keywords.some((kw) => q.includes(normalizeForMatch(kw)))
         )
 
   if (matched.length === 0) {

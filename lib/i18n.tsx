@@ -25,6 +25,12 @@ const LanguageContext = createContext<LanguageContextValue>({
   t: (key) => tKey('fr', key),
 })
 
+const DOC_TITLES: Record<Locale, string> = {
+  fr: 'Impact GAM | Espace Client',
+  en: 'Impact GAM | Customer Portal',
+  ar: 'Impact GAM | فضاء الزبون',
+}
+
 export function LanguageProvider({
   initialLocale = 'fr',
   children,
@@ -48,6 +54,7 @@ export function LanguageProvider({
     setLocaleState(resolved)
     document.documentElement.lang = resolved
     document.documentElement.dir = resolved === 'ar' ? 'rtl' : 'ltr'
+    document.title = DOC_TITLES[resolved]
   }, [initialLocale])
 
   const setLocale = useCallback(
@@ -60,6 +67,7 @@ export function LanguageProvider({
         document.cookie = `impact-gam-lang=${next}; path=/; max-age=31536000; samesite=lax`
         document.documentElement.lang = next
         document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr'
+        document.title = DOC_TITLES[next]
       }
       router.refresh()
     },
