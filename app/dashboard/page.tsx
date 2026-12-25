@@ -176,6 +176,7 @@ export default async function DashboardPage() {
     policy_id: string
     request_number: string
     status: string
+    staff_note: string | null
   }[] = []
 
   if (profile.requested_account_type === 'client') {
@@ -207,6 +208,7 @@ export default async function DashboardPage() {
           policy_id: string
           request_number: string
           status: string
+          staff_note: string | null
         }[])
       : []
   } else if (profile.requested_account_type !== 'prospect') {
@@ -497,7 +499,7 @@ export default async function DashboardPage() {
                         </div>
                       </div>
 
-                      {/* Renewal action */}
+                      {/* Renewal action & live renewal request badge */}
                       {(renewal.statusCode === 'toRenew' ||
                         renewal.statusCode === 'expiringSoon' ||
                         renewal.statusCode === 'expired') && (() => {
@@ -506,11 +508,66 @@ export default async function DashboardPage() {
                             r.policy_id === policy.id &&
                             r.status !== 'cancelled'
                         )
+                        const renewalStatusLabel = activeRenewal
+                          ? ({
+                              fr: {
+                                requested: 'Demandé',
+                                in_progress: 'En cours',
+                                approved: 'Approuvé',
+                                completed: 'Renouvelé',
+                              },
+                              en: {
+                                requested: 'Requested',
+                                in_progress: 'In progress',
+                                approved: 'Approved',
+                                completed: 'Renewed',
+                              },
+                              ar: {
+                                requested: 'مطلوب',
+                                in_progress: 'قيد المعالجة',
+                                approved: 'مقبول',
+                                completed: 'مجدّد',
+                              },
+                            }[locale][
+                              activeRenewal.status as
+                                | 'requested'
+                                | 'in_progress'
+                                | 'approved'
+                                | 'completed'
+                            ] || activeRenewal.status)
+                          : null
+
                         return (
                           <div className="mt-5 border-t border-[#E5EBE5] pt-4">
-                            <p className="mb-3 text-xs leading-5 text-[#718075]">
-                              {t('dash.renewalAlert')}
-                            </p>
+                            {activeRenewal ? (
+                              <div className="mb-3 border border-[#D5E6D5] bg-[#EFF7ED] p-3 text-xs text-[#174B2D]">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold text-[#176B3A]">
+                                    {activeRenewal.request_number} ·{' '}
+                                    {renewalStatusLabel}
+                                  </span>
+                                  <Link
+                                    href="/dashboard/quotes#renewals"
+                                    className="font-semibold text-[#176B3A] underline hover:text-[#174B2D]"
+                                  >
+                                    {locale === 'ar'
+                                      ? 'متابعة الطلب'
+                                      : locale === 'en'
+                                        ? 'Track request'
+                                        : 'Suivre ma demande'}
+                                  </Link>
+                                </div>
+                                {activeRenewal.staff_note && (
+                                  <p className="mt-1.5 text-[11px] text-[#26392D]">
+                                    {activeRenewal.staff_note}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="mb-3 text-xs leading-5 text-[#718075]">
+                                {t('dash.renewalAlert')}
+                              </p>
+                            )}
 
                             <RenewalInfoModal
                               policyId={policy.id}

@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { getServerLocale } from '@/lib/i18n-server'
 import PortalHeader from '@/components/portal-header'
 import PageIntro from '@/components/page-intro'
-import QuoteStudio, { type QuoteRecord } from './quote-studio'
+import QuoteStudio, {
+  type QuoteRecord,
+  type RenewalRequestRecord,
+} from './quote-studio'
 
 export const instant = false
 
@@ -37,8 +40,15 @@ export default async function QuotesPage() {
       ? 'client'
       : 'prospect'
 
-  const { data: quotesData } = await supabase.rpc('get_my_quotes')
-  const quotes = (quotesData || []) as QuoteRecord[]
+  const [quotesRes, renewalsRes] = await Promise.all([
+    supabase.rpc('get_my_quotes'),
+    accountType === 'client'
+      ? supabase.rpc('get_my_renewal_requests')
+      : Promise.resolve({ data: [] }),
+  ])
+
+  const quotes = (quotesRes.data || []) as QuoteRecord[]
+  const renewals = (renewalsRes.data || []) as RenewalRequestRecord[]
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
@@ -52,7 +62,11 @@ export default async function QuotesPage() {
           subKey="quotes.sub"
         />
 
-        <QuoteStudio initialQuotes={quotes} />
+        <QuoteStudio
+          initialQuotes={quotes}
+          initialRenewals={renewals}
+          isClient={accountType === 'client'}
+        />
       </div>
     </main>
   )

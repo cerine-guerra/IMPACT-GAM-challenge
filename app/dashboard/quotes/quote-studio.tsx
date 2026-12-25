@@ -21,6 +21,93 @@ export type QuoteRecord = {
   created_at: string
 }
 
+export type RenewalRequestRecord = {
+  id: string
+  request_number: string
+  policy_id: string
+  policy_number: string
+  contract_type: string | null
+  agency_name: string | null
+  expiry_date: string | null
+  request_type: string
+  status: string
+  customer_note: string | null
+  staff_note: string | null
+  created_at: string
+}
+
+const RENEWAL_STATUS_META: Record<
+  Locale,
+  Record<string, { label: string; cls: string }>
+> = {
+  fr: {
+    requested: {
+      label: 'Demandé — en étude',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    in_progress: {
+      label: 'En cours de traitement',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    approved: {
+      label: 'Approuvé',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    completed: {
+      label: 'Renouvelé',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    cancelled: {
+      label: 'Annulé',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
+  },
+  en: {
+    requested: {
+      label: 'Requested — under review',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    in_progress: {
+      label: 'In progress',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    approved: {
+      label: 'Approved',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    completed: {
+      label: 'Renewed',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    cancelled: {
+      label: 'Cancelled',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
+  },
+  ar: {
+    requested: {
+      label: 'مطلوب — قيد الدراسة',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    in_progress: {
+      label: 'قيد المعالجة',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    approved: {
+      label: 'مقبول',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    completed: {
+      label: 'تم التجديد',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    cancelled: {
+      label: 'ملغى',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
+  },
+}
+
 const CONTRACT_TYPES = [
   'Automobile',
   'Habitation',
@@ -287,16 +374,30 @@ const COPY: Record<
 
 export default function QuoteStudio({
   initialQuotes,
+  initialRenewals = [],
+  isClient = false,
 }: {
   initialQuotes: QuoteRecord[]
+  initialRenewals?: RenewalRequestRecord[]
+  isClient?: boolean
 }) {
   const router = useRouter()
   const { locale } = useLanguage()
   const c = COPY[locale]
   const dateLocale = getDateLocale(locale)
   const statusMap = STATUS_META[locale]
+  const renewalStatusMap = RENEWAL_STATUS_META[locale]
 
   const [quotes, setQuotes] = useState<QuoteRecord[]>(initialQuotes)
+  const [renewals, setRenewals] =
+    useState<RenewalRequestRecord[]>(initialRenewals)
+  const [pendingRenewalAction, setPendingRenewalAction] = useState<{
+    id: string
+    type: 'cancel' | 'delete'
+  } | null>(null)
+  const [busyRenewalId, setBusyRenewalId] = useState<string | null>(null)
+  const [renewalMsg, setRenewalMsg] = useState('')
+  const [renewalErr, setRenewalErr] = useState('')
   const [contractType, setContractType] = useState('Automobile')
   const [budget, setBudget] = useState('45000')
   const [notes, setNotes] = useState('')
@@ -402,6 +503,47 @@ export default function QuoteStudio({
     } else {
       setQuotes((prev) => prev.filter((q) => q.id !== quote.id))
       setHistoryMessage(c.deleteOk(quote.quote_number))
+    }
+
+    router.refresh()
+  }
+
+  async function handleConfirmRenewalAction(
+    renewal: RenewalRequestRecord,
+    action: 'cancel' | 'delete'
+  ) {
+    setRenewalErr('')
+    setRenewalMsg('')
+    setBusyRenewalId(renewal.id)
+
+    const supabase = createClient()
+    const rpcName =
+      action === 'cancel'
+        ? 'cancel_my_renewal_request'
+        : 'delete_my_renewal_request'
+
+    const { error: rpcError } = await supabase.rpc(rpcName, {
+      p_request_id: renewal.id,
+    })
+
+    setBusyRenewalId(null)
+    setPendingRenewalAction(null)
+
+    if (rpcError) {
+      setRenewalErr(rpcError.message || c.actionErr)
+      return
+    }
+
+    if (action === 'cancel') {
+      setRenewals((prev) =>
+        prev.map((r) =>
+          r.id === renewal.id ? { ...r, status: 'cancelled' } : r
+        )
+      )
+      setRenewalMsg(c.cancelOk(renewal.request_number))
+    } else {
+      setRenewals((prev) => prev.filter((r) => r.id !== renewal.id))
+      setRenewalMsg(c.deleteOk(renewal.request_number))
     }
 
     router.refresh()
@@ -789,6 +931,251 @@ export default function QuoteStudio({
           </div>
         )}
       </section>
+
+      {isClient && (
+        <section id="renewals">
+          <div className="border-b border-[#DCE4DC] pb-3">
+            <h2 className="text-xl font-bold text-[#174B2D]">
+              {locale === 'ar'
+                ? `طلبات تجديد العقود (${renewals.length})`
+                : locale === 'en'
+                  ? `My renewal requests (${renewals.length})`
+                  : `Mes demandes de renouvellement (${renewals.length})`}
+            </h2>
+            <p className="mt-1 text-sm text-[#718075]">
+              {locale === 'ar'
+                ? 'تابع حالة طلبات تجديد عقودك بنفس الشروط لدى وكالتك GAM.'
+                : locale === 'en'
+                  ? 'Track your same-terms policy renewal requests submitted to your GAM agency.'
+                  : 'Suivez l’état de vos demandes de renouvellement à l’identique transmises à votre agence GAM.'}
+            </p>
+          </div>
+
+          {renewalErr && (
+            <div className="mt-4 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {renewalErr}
+            </div>
+          )}
+
+          {renewalMsg && (
+            <div className="mt-4 flex items-center gap-2 border border-[#D5E6D5] bg-[#EFF7ED] px-4 py-3 text-sm text-[#176B3A]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{renewalMsg}</span>
+            </div>
+          )}
+
+          {renewals.length === 0 ? (
+            <div className="mt-5 border border-[#DCE4DC] bg-white p-8 text-center">
+              <p className="font-semibold text-[#174B2D]">
+                {locale === 'ar'
+                  ? 'لا توجد طلبات تجديد حالياً'
+                  : locale === 'en'
+                    ? 'No renewal requests yet'
+                    : 'Aucune demande de renouvellement en cours'}
+              </p>
+              <p className="mt-1 text-xs text-[#718075]">
+                {locale === 'ar'
+                  ? 'يمكنك طلب تجديد عقدك من لوحة التحكم عند اقتراب تاريخ الانتهاء.'
+                  : locale === 'en'
+                    ? 'You can request a same-terms renewal directly from any expiring policy card on your dashboard.'
+                    : 'Vous pouvez demander le renouvellement identique directement depuis la carte de votre contrat sur le tableau de bord.'}
+              </p>
+            </div>
+          ) : (
+            <div className="mt-5 grid gap-5 md:grid-cols-2">
+              {renewals.map((r) => {
+                const rMeta =
+                  renewalStatusMap[r.status] || renewalStatusMap.requested
+                const canCancelR =
+                  r.status === 'requested' || r.status === 'in_progress'
+                const canDeleteR = r.status !== 'completed'
+                const isConfirmingR = pendingRenewalAction?.id === r.id
+                const isBusyR = busyRenewalId === r.id
+
+                return (
+                  <article
+                    key={r.id}
+                    className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase text-[#89958C]">
+                          {locale === 'ar'
+                            ? 'مرجع التجديد'
+                            : locale === 'en'
+                              ? 'Renewal reference'
+                              : 'Référence renouvellement'}
+                        </p>
+                        <h3 className="mt-1 text-lg font-bold text-[#174B2D]">
+                          {r.request_number}
+                        </h3>
+                      </div>
+                      <span
+                        className={`border px-2.5 py-1 text-xs font-semibold ${rMeta.cls}`}
+                      >
+                        {rMeta.label}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 space-y-2 border-t border-[#E5EBE5] pt-4 text-sm">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[#718075]">
+                          {locale === 'ar'
+                            ? 'رقم العقد'
+                            : locale === 'en'
+                              ? 'Policy number'
+                              : 'Numéro de police'}
+                        </span>
+                        <span className="font-semibold text-[#174B2D]">
+                          {r.policy_number}
+                        </span>
+                      </div>
+                      {r.contract_type && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#718075]">{c.branch}</span>
+                          <span className="font-medium">
+                            {translateContractType(r.contract_type, locale)}
+                          </span>
+                        </div>
+                      )}
+                      {r.agency_name && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#718075]">
+                            {locale === 'ar'
+                              ? 'الوكالة'
+                              : locale === 'en'
+                                ? 'Agency'
+                                : 'Agence'}
+                          </span>
+                          <span className="font-medium">{r.agency_name}</span>
+                        </div>
+                      )}
+                      {r.expiry_date && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[#718075]">
+                            {locale === 'ar'
+                              ? 'تاريخ الانتهاء'
+                              : locale === 'en'
+                                ? 'Expiry date'
+                                : 'Date d’échéance'}
+                          </span>
+                          <span className="font-medium">
+                            {new Date(
+                              `${r.expiry_date}T12:00:00`
+                            ).toLocaleDateString(dateLocale)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2">
+                        <span className="text-[#718075]">{c.requestDate}</span>
+                        <span className="font-medium">
+                          {new Date(r.created_at).toLocaleDateString(
+                            dateLocale
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    {r.customer_note && (
+                      <p className="mt-3 border-t border-[#E5EBE5] pt-3 text-xs text-[#526258]">
+                        {r.customer_note}
+                      </p>
+                    )}
+
+                    {r.staff_note && (
+                      <div className="mt-4 border-s-4 border-[#176B3A] bg-[#EFF7ED] p-3 text-xs text-[#174B2D]">
+                        <strong>{c.gamReply}:</strong> {r.staff_note}
+                      </div>
+                    )}
+
+                    {(canCancelR || canDeleteR) && (
+                      <div className="mt-4 border-t border-[#E5EBE5] pt-4">
+                        {isConfirmingR ? (
+                          <div className="border border-amber-200 bg-amber-50 p-3">
+                            <p className="text-xs font-semibold text-amber-900">
+                              {pendingRenewalAction.type === 'cancel'
+                                ? c.confirmCancelPrompt
+                                : c.confirmDeletePrompt}
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusyR}
+                                onClick={() =>
+                                  handleConfirmRenewalAction(
+                                    r,
+                                    pendingRenewalAction.type
+                                  )
+                                }
+                                className="min-h-[36px] bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50"
+                              >
+                                {isBusyR
+                                  ? c.working
+                                  : pendingRenewalAction.type === 'cancel'
+                                    ? c.confirmYesCancel
+                                    : c.confirmYesDelete}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusyR}
+                                onClick={() => setPendingRenewalAction(null)}
+                                className="min-h-[36px] border border-[#D5DED6] bg-white px-3 py-1.5 text-xs font-semibold text-[#26392D] transition hover:bg-[#F4F6F2]"
+                              >
+                                {c.keepBtn}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {canCancelR && (
+                              <button
+                                type="button"
+                                disabled={isBusyR}
+                                onClick={() =>
+                                  setPendingRenewalAction({
+                                    id: r.id,
+                                    type: 'cancel',
+                                  })
+                                }
+                                className="inline-flex min-h-[38px] items-center gap-1.5 border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                              >
+                                <Ban
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>{c.cancelBtn}</span>
+                              </button>
+                            )}
+                            {canDeleteR && (
+                              <button
+                                type="button"
+                                disabled={isBusyR}
+                                onClick={() =>
+                                  setPendingRenewalAction({
+                                    id: r.id,
+                                    type: 'delete',
+                                  })
+                                }
+                                className="inline-flex min-h-[38px] items-center gap-1.5 border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                              >
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>{c.deleteBtn}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }
