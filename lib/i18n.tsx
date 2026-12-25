@@ -62,12 +62,24 @@ export function LanguageProvider({
     document.title = DOC_TITLES[resolved]
   }, [initialLocale])
 
-  // Keep lang, dir, and document.title in sync across App Router page transitions
+  // Keep lang, dir, and document.title in sync across App Router page transitions and RSC refreshes
   useEffect(() => {
     if (!hydrated || typeof document === 'undefined') return
+    const targetTitle = DOC_TITLES[locale]
     document.documentElement.lang = locale
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
-    document.title = DOC_TITLES[locale]
+    if (document.title !== targetTitle) {
+      document.title = targetTitle
+    }
+    const titleEl = document.querySelector('title')
+    if (!titleEl) return
+    const observer = new MutationObserver(() => {
+      if (document.title !== targetTitle) {
+        document.title = targetTitle
+      }
+    })
+    observer.observe(titleEl, { childList: true, characterData: true, subtree: true })
+    return () => observer.disconnect()
   }, [locale, pathname, hydrated])
 
   const setLocale = useCallback(
