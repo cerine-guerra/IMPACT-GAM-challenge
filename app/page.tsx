@@ -254,7 +254,7 @@ export default function Home() {
               {t('brand.subtitle')}
             </p>
           </div>
-          <p className="text-xs text-[#89958C]">{t('footer.rights')}</p>
+          <p className="text-xs text-[#89958C]">{t('home.rights')}</p>
         </div>
       </footer>
     </main>
