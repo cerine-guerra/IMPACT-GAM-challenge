@@ -4,6 +4,49 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import type { Locale } from '@/lib/translations'
+
+const COPY: Record<
+  Locale,
+  {
+    requested: string
+    ready: string
+    converted: string
+    cancelled: string
+    placeholder: string
+    save: string
+    updated: string
+  }
+> = {
+  fr: {
+    requested: 'Demandé',
+    ready: 'Devis prêt (notifie le client)',
+    converted: 'Abouti / Souscrit',
+    cancelled: 'Annulé',
+    placeholder: 'Proposition / note conseiller...',
+    save: 'Enregistrer',
+    updated: 'Mis à jour',
+  },
+  en: {
+    requested: 'Requested',
+    ready: 'Quote ready (notifies customer)',
+    converted: 'Converted / Subscribed',
+    cancelled: 'Cancelled',
+    placeholder: 'Offer / advisor note...',
+    save: 'Save',
+    updated: 'Updated',
+  },
+  ar: {
+    requested: 'مطلوب',
+    ready: 'العرض جاهز (يُشعر الزبون)',
+    converted: 'تم الاكتتاب',
+    cancelled: 'ملغى',
+    placeholder: 'عرض / ملاحظة المستشار...',
+    save: 'حفظ',
+    updated: 'تم التحديث',
+  },
+}
 
 export default function QuoteStatusControls({
   quoteId,
@@ -15,6 +58,9 @@ export default function QuoteStatusControls({
   currentNote: string | null
 }) {
   const router = useRouter()
+  const { locale } = useLanguage()
+  const c = COPY[locale]
+
   const [status, setStatus] = useState(currentStatus)
   const [note, setNote] = useState(currentNote || '')
   const [saving, setSaving] = useState(false)
@@ -31,7 +77,7 @@ export default function QuoteStatusControls({
     })
     setSaving(false)
     if (!error) {
-      setMsg('Mis à jour')
+      setMsg(c.updated)
       router.refresh()
     }
   }
@@ -43,25 +89,25 @@ export default function QuoteStatusControls({
         onChange={(e) => setStatus(e.target.value)}
         className="border border-[#D5DED6] bg-white px-2.5 py-1.5 text-xs font-medium"
       >
-        <option value="requested">Demandé</option>
-        <option value="ready">Devis prêt (notifie le client)</option>
-        <option value="converted">Abouti / Souscrit</option>
-        <option value="cancelled">Annulé</option>
+        <option value="requested">{c.requested}</option>
+        <option value="ready">{c.ready}</option>
+        <option value="converted">{c.converted}</option>
+        <option value="cancelled">{c.cancelled}</option>
       </select>
       <input
         type="text"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Proposition / note conseiller..."
+        placeholder={c.placeholder}
         className="flex-1 border border-[#D5DED6] bg-white px-2.5 py-1.5 text-xs"
       />
       <button
         type="button"
         onClick={handleUpdate}
         disabled={saving}
-        className="bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D] disabled:opacity-50"
+        className="min-h-[36px] bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D] disabled:opacity-50"
       >
-        {saving ? '...' : 'Enregistrer'}
+        {saving ? '...' : c.save}
       </button>
       {msg && (
         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">

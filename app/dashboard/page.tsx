@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
 import { getServerLocale } from '@/lib/i18n-server'
-import { tKey } from '@/lib/translations'
+import { tKey, type Locale } from '@/lib/translations'
+import { translateContractType } from '@/lib/gam-data'
 import PortalHeader from '@/components/portal-header'
 import RenewalInfoModal from './renewal-info-modal'
 import AddPolicyModal from '@/components/add-policy-modal'
@@ -15,8 +16,10 @@ export const instant = false
 
 function getPolicyRenewalInfo(
   expiryDate: string | null,
-  contractStatus: string | null
+  contractStatus: string | null,
+  locale: Locale
 ) {
+  const t = (key: string) => tKey(locale, key)
   const todayParts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Algiers',
     year: 'numeric',
@@ -43,45 +46,58 @@ function getPolicyRenewalInfo(
 
   const sourceStatus = contractStatus?.trim() || ''
 
-  let label = sourceStatus || 'Statut non renseigné'
+  let statusCode: 'cancelled' | 'suspended' | 'expired' | 'toRenew' | 'expiringSoon' | 'active' | 'unknown' = 'unknown'
+  let label = sourceStatus || t('policy.status.unknown')
   let color = 'border-gray-200 bg-gray-50 text-gray-600'
 
   if (sourceStatus === 'Résilié') {
-    label = 'Résilié'
+    statusCode = 'cancelled'
+    label = t('policy.status.cancelled')
     color = 'border-red-200 bg-red-50 text-red-700'
   } else if (sourceStatus === 'Suspendu') {
-    label = 'Suspendu'
+    statusCode = 'suspended'
+    label = t('policy.status.suspended')
     color = 'border-orange-200 bg-orange-50 text-orange-700'
   } else if (daysRemaining !== null && daysRemaining < 0) {
-    label = 'Expiré'
+    statusCode = 'expired'
+    label = t('policy.status.expired')
     color = 'border-red-200 bg-red-50 text-red-700'
   } else if (sourceStatus === 'À renouveler') {
-    label = 'À renouveler'
+    statusCode = 'toRenew'
+    label = t('policy.status.toRenew')
     color = 'border-amber-200 bg-amber-50 text-amber-700'
   } else if (daysRemaining !== null && daysRemaining <= 10) {
-    label = 'Expire bientôt'
+    statusCode = 'expiringSoon'
+    label = t('policy.status.expiringSoon')
     color = 'border-amber-200 bg-amber-50 text-amber-700'
   } else if (sourceStatus === 'Actif') {
-    label = 'En vigueur'
+    statusCode = 'active'
+    label = t('policy.status.active')
     color = 'border-green-200 bg-green-50 text-green-700'
   }
 
-  let countdown = 'Date d’expiration inconnue'
+  let countdown = t('policy.countdown.unknown')
 
   if (daysRemaining !== null) {
     if (daysRemaining < 0) {
-      const days = Math.abs(daysRemaining)
-      countdown = `Expiré depuis ${days} jour${days > 1 ? 's' : ''}`
+      countdown = t('policy.countdown.expiredDays').replace(
+        '{n}',
+        String(Math.abs(daysRemaining))
+      )
     } else if (daysRemaining === 0) {
-      countdown = 'Expire aujourd’hui'
+      countdown = t('policy.countdown.today')
     } else if (daysRemaining === 1) {
-      countdown = 'Expire demain'
+      countdown = t('policy.countdown.tomorrow')
     } else {
-      countdown = `Expire dans ${daysRemaining} jours`
+      countdown = t('policy.countdown.inDays').replace(
+        '{n}',
+        String(daysRemaining)
+      )
     }
   }
 
   return {
+    statusCode,
     label,
     color,
     countdown,
@@ -264,16 +280,16 @@ export default async function DashboardPage() {
                 className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
               >
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Sinistres & Pièces
+                  {t('dash.cardClaimsTag')}
                 </p>
                 <h2 className="mt-2 text-base font-bold text-[#174B2D]">
-                  Suivi & Pré-déclaration
+                  {t('dash.cardClaimsTitle')}
                 </h2>
                 <p className="mt-1.5 text-xs leading-5 text-[#718075]">
-                  Suivez vos dossiers en cours, pré-déclarez et déposez vos pièces attendues.
+                  {t('dash.cardClaimsDesc')}
                 </p>
                 <span className="mt-4 inline-block text-xs font-semibold text-[#176B3A]">
-                  Accéder →
+                  {t('common.access')} →
                 </span>
               </Link>
 
@@ -282,16 +298,16 @@ export default async function DashboardPage() {
                 className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
               >
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Ticketing
+                  {t('dash.cardCompTag')}
                 </p>
                 <h2 className="mt-2 text-base font-bold text-[#174B2D]">
-                  Mes réclamations
+                  {t('dash.cardCompTitle')}
                 </h2>
                 <p className="mt-1.5 text-xs leading-5 text-[#718075]">
-                  Ouvrez un nouveau ticket #GAM ou échangez sur une réclamation existante.
+                  {t('dash.cardCompDesc')}
                 </p>
                 <span className="mt-4 inline-block text-xs font-semibold text-[#176B3A]">
-                  Accéder →
+                  {t('common.access')} →
                 </span>
               </Link>
 
@@ -300,16 +316,16 @@ export default async function DashboardPage() {
                 className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
               >
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Studio Devis
+                  {t('dash.cardQuotesTag')}
                 </p>
                 <h2 className="mt-2 text-base font-bold text-[#174B2D]">
-                  Devis sur budget
+                  {t('dash.cardQuotesTitle')}
                 </h2>
                 <p className="mt-1.5 text-xs leading-5 text-[#718075]">
-                  Comparez les formules adaptées à votre budget et suivez « Mes devis ».
+                  {t('dash.cardQuotesDesc')}
                 </p>
                 <span className="mt-4 inline-block text-xs font-semibold text-[#176B3A]">
-                  Accéder →
+                  {t('common.access')} →
                 </span>
               </Link>
 
@@ -318,18 +334,16 @@ export default async function DashboardPage() {
                 className="border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
               >
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  {hasAutoPolicy ? 'Automobile' : 'Assistance'}
+                  {hasAutoPolicy ? t('dash.cardVehicleTag') : t('dash.cardAgenciesTag')}
                 </p>
                 <h2 className="mt-2 text-base font-bold text-[#174B2D]">
-                  {hasAutoPolicy ? 'Carnet d’entretien' : 'Agences & Assistance'}
+                  {hasAutoPolicy ? t('dash.cardVehicleTitle') : t('dash.cardAgenciesTitle')}
                 </h2>
                 <p className="mt-1.5 text-xs leading-5 text-[#718075]">
-                  {hasAutoPolicy
-                    ? 'Suivez vidange, contrôle technique (alerte 15j), pneus et filtre à air.'
-                    : 'Trouvez l’agence GAM la plus proche, assistance routière/domicile et FAQ.'}
+                  {hasAutoPolicy ? t('dash.cardVehicleDesc') : t('dash.cardAgenciesDesc')}
                 </p>
                 <span className="mt-4 inline-block text-xs font-semibold text-[#176B3A]">
-                  Accéder →
+                  {t('common.access')} →
                 </span>
               </Link>
             </section>
@@ -353,7 +367,8 @@ export default async function DashboardPage() {
                 {policies.map((policy) => {
                   const renewal = getPolicyRenewalInfo(
                     policy.expiry_date,
-                    policy.contract_status
+                    policy.contract_status,
+                    locale
                   )
 
                   const hasVehicle =
@@ -371,7 +386,7 @@ export default async function DashboardPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
-                            Numéro de police
+                            {t('dash.policyNumber')}
                           </p>
                           <h3 className="mt-1 text-lg font-bold text-[#174B2D]">
                             {policy.policy_number}
@@ -396,7 +411,7 @@ export default async function DashboardPage() {
                         <div className="flex justify-between gap-4">
                           <span className="text-[#718075]">{t('dash.contractType')}</span>
                           <span className="text-end font-medium text-[#26392D]">
-                            {policy.contract_type || '—'}
+                            {translateContractType(policy.contract_type, locale)}
                           </span>
                         </div>
 
@@ -471,14 +486,12 @@ export default async function DashboardPage() {
                       </div>
 
                       {/* Renewal action */}
-                      {(renewal.label === 'À renouveler' ||
-                        renewal.label === 'Expire bientôt' ||
-                        renewal.label === 'Expiré') && (
+                      {(renewal.statusCode === 'toRenew' ||
+                        renewal.statusCode === 'expiringSoon' ||
+                        renewal.statusCode === 'expired') && (
                         <div className="mt-5 border-t border-[#E5EBE5] pt-4">
                           <p className="mb-3 text-xs leading-5 text-[#718075]">
-                            Votre contrat nécessite une action de renouvellement.
-                            Vous pouvez demander un nouveau devis ou contacter votre
-                            agence GAM.
+                            {t('dash.renewalAlert')}
                           </p>
 
                           <RenewalInfoModal
@@ -497,51 +510,44 @@ export default async function DashboardPage() {
         ) : (
           /* Prospect restricted dashboard (GAM V1 p.3: Devis + Onglet Utile uniquement) */
           <section className="mt-8 space-y-6">
-            <div className="border-l-4 border-[#E7C85B] bg-[#FBF7E7] px-5 py-4 text-sm text-[#65551D]">
-              Votre compte est enregistré en tant que <strong>Prospect</strong>.
-              Conformément aux règles GAM Assurance, vous avez accès aux demandes
-              de devis ainsi qu’à l’espace Utile (Agences, Assistance, FAQ et
-              Numéros d’urgence). Les modules Contrats, Sinistres, Réclamations et
-              Carnet véhicule sont réservés aux clients titulaires d’un contrat GAM.
+            <div className="border-s-4 border-[#E7C85B] bg-[#FBF7E7] px-5 py-4 text-sm text-[#65551D]">
+              {t('dash.prospectNotice')}
             </div>
 
             <div className="grid gap-5 md:grid-cols-2">
               <div className="border border-[#DCE4DC] bg-white p-7 shadow-[0_5px_20px_rgba(23,75,45,0.04)]">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Devis en ligne
+                  {t('dash.cardQuotesTag')}
                 </p>
                 <h2 className="mt-2 text-xl font-bold text-[#174B2D]">
-                  Effectuer un devis sur budget
+                  {t('dash.prospectQuoteTitle')}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-[#718075]">
-                  Saisissez votre besoin d’assurance et le budget dont vous
-                  disposez pour découvrir les meilleures formules adaptées et
-                  suivre vos demandes dans « Mes devis ».
+                  {t('quotes.sub')}
                 </p>
                 <Link
                   href="/dashboard/quotes"
-                  className="mt-5 inline-flex items-center justify-center bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
+                  className="mt-5 inline-flex min-h-[44px] items-center justify-center bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
                 >
-                  Demander un devis →
+                  {t('dash.prospectQuoteBtn')} →
                 </Link>
               </div>
 
               <div className="border border-[#DCE4DC] bg-white p-7 shadow-[0_5px_20px_rgba(23,75,45,0.04)]">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Onglet Utile
+                  {t('dash.cardAgenciesTag')}
                 </p>
                 <h2 className="mt-2 text-xl font-bold text-[#174B2D]">
-                  Agences, FAQ & Numéros utiles
+                  {t('dash.prospectUsefulTitle')}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-[#718075]">
-                  Trouvez l’agence GAM la plus proche, consultez les numéros
-                  d’urgence, les services d’assistance et la foire aux questions.
+                  {t('agencies.sub')}
                 </p>
                 <Link
                   href="/dashboard/agencies"
-                  className="mt-5 inline-flex items-center justify-center border border-[#176B3A] bg-white px-5 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+                  className="mt-5 inline-flex min-h-[44px] items-center justify-center border border-[#176B3A] bg-white px-5 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
                 >
-                  Ouvrir l’espace Utile →
+                  {t('dash.prospectUsefulBtn')} →
                 </Link>
               </div>
             </div>
@@ -550,11 +556,10 @@ export default async function DashboardPage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-[#174B2D]">
-                    Vous avez souscrit un contrat GAM entre-temps ?
+                    {t('dash.prospectUpgradeTitle')}
                   </h3>
                   <p className="mt-1 text-xs text-[#718075]">
-                    Associez votre numéro de police pour débloquer l’ensemble des
-                    services client.
+                    {t('dash.prospectUpgradeSub')}
                   </p>
                 </div>
                 <AddPolicyModal />
@@ -564,7 +569,7 @@ export default async function DashboardPage() {
         )}
 
         <p className="mt-10 text-center text-xs text-[#89958C]">
-          Impact GAM · Espace client sécurisé
+          {t('common.footer')}
         </p>
       </div>
 

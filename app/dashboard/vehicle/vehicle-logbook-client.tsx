@@ -4,6 +4,8 @@ import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import { getDateLocale, type Locale } from '@/lib/translations'
 
 export type VehicleLogbookEntry = {
   policy_id: string
@@ -22,17 +24,149 @@ export type VehicleLogbookEntry = {
   updated_at: string | null
 }
 
+const COPY: Record<
+  Locale,
+  {
+    autoPolicy: string
+    insuredVehicle: string
+    registration: string
+    notProvided: string
+    oilOverdue: (km: string) => string
+    oilNextIn: (km: string) => string
+    techExpired: (d: number) => string
+    techSoon: (d: number) => string
+    techValid: (d: number) => string
+    savedOk: string
+    secOil: string
+    lastOilDate: string
+    lastOilKm: string
+    oilEveryKm: string
+    currentKm: string
+    oilKmPlaceholder: string
+    curKmPlaceholder: string
+    secTech: string
+    techHint: string
+    secTires: string
+    tireKmPlaceholder: string
+    secAir: string
+    airHint: string
+    saving: string
+    saveBtn: string
+    emptyTitle: string
+    emptyDesc: string
+  }
+> = {
+  fr: {
+    autoPolicy: 'Contrat Automobile',
+    insuredVehicle: 'Véhicule assuré',
+    registration: 'Immatriculation',
+    notProvided: 'Non renseignée',
+    oilOverdue: (km) => `Vidange dépassée de ${km} km`,
+    oilNextIn: (km) => `Prochaine vidange dans ${km} km`,
+    techExpired: (d) => `Contrôle technique expiré (${d} j)`,
+    techSoon: (d) => `Contrôle technique dans ${d} jour(s)`,
+    techValid: (d) => `Contrôle technique valide (${d} j)`,
+    savedOk: 'Carnet d’entretien enregistré avec succès.',
+    secOil: '1. Suivi vidange',
+    lastOilDate: 'Date dernière vidange',
+    lastOilKm: 'Kilométrage dernière vidange',
+    oilEveryKm: 'Vidange chaque (km)',
+    currentKm: 'Kilométrage actuel',
+    oilKmPlaceholder: 'Ex. 65000',
+    curKmPlaceholder: 'Ex. 72400',
+    secTech: '2. Contrôle technique',
+    techHint: 'Alerte automatique 15 jours avant expiration.',
+    secTires: '3. Changement de pneus',
+    tireKmPlaceholder: 'Km à l’installation',
+    secAir: '4. Filtre à air',
+    airHint: 'Date du dernier changement.',
+    saving: 'Enregistrement...',
+    saveBtn: 'Enregistrer le carnet d’entretien',
+    emptyTitle: 'Aucun contrat Automobile lié',
+    emptyDesc:
+      'Conformément aux règles métier GAM, le carnet d’entretien du véhicule est disponible exclusivement pour les contrats de branche Automobile. Si vous détenez un contrat Automobile, vous pouvez l’associer depuis votre tableau de bord (« Ajouter un autre contrat »).',
+  },
+  en: {
+    autoPolicy: 'Auto Policy',
+    insuredVehicle: 'Insured vehicle',
+    registration: 'License plate',
+    notProvided: 'Not provided',
+    oilOverdue: (km) => `Oil change overdue by ${km} km`,
+    oilNextIn: (km) => `Next oil change in ${km} km`,
+    techExpired: (d) => `Technical inspection expired (${d}d ago)`,
+    techSoon: (d) => `Technical inspection due in ${d} day(s)`,
+    techValid: (d) => `Technical inspection valid (${d}d left)`,
+    savedOk: 'Vehicle maintenance logbook saved successfully.',
+    secOil: '1. Oil change tracker',
+    lastOilDate: 'Last oil change date',
+    lastOilKm: 'Last oil change mileage',
+    oilEveryKm: 'Oil change interval (km)',
+    currentKm: 'Current mileage',
+    oilKmPlaceholder: 'E.g. 65000',
+    curKmPlaceholder: 'E.g. 72400',
+    secTech: '2. Technical inspection',
+    techHint: 'Automatic alert 15 days before expiry.',
+    secTires: '3. Tire replacement',
+    tireKmPlaceholder: 'Mileage at installation',
+    secAir: '4. Air filter',
+    airHint: 'Date of last replacement.',
+    saving: 'Saving...',
+    saveBtn: 'Save maintenance logbook',
+    emptyTitle: 'No Auto policy linked',
+    emptyDesc:
+      'Per GAM business rules, the vehicle maintenance logbook is available exclusively for Auto insurance policies. If you hold a GAM Auto policy, link it from your dashboard ("Add another policy").',
+  },
+  ar: {
+    autoPolicy: 'عقد تأمين السيارات',
+    insuredVehicle: 'المركبة المؤمّنة',
+    registration: 'رقم التسجيل',
+    notProvided: 'غير محدد',
+    oilOverdue: (km) => `تأخر تغيير الزيت بـ ${km} كم`,
+    oilNextIn: (km) => `تغيير الزيت القادم بعد ${km} كم`,
+    techExpired: (d) => `انتهت صلاحية المراقبة التقنية (منذ ${d} يوم)`,
+    techSoon: (d) => `المراقبة التقنية خلال ${d} يوم`,
+    techValid: (d) => `المراقبة التقنية سارية (${d} يوم متبقٍ)`,
+    savedOk: 'تم حفظ دفتر صيانة المركبة بنجاح.',
+    secOil: '1. متابعة تغيير الزيت',
+    lastOilDate: 'تاريخ آخر تغيير للزيت',
+    lastOilKm: 'عداد الكيلومترات عند آخر تغيير',
+    oilEveryKm: 'تغيير الزيت كل (كم)',
+    currentKm: 'عداد الكيلومترات الحالي',
+    oilKmPlaceholder: 'مثال: 65000',
+    curKmPlaceholder: 'مثال: 72400',
+    secTech: '2. المراقبة التقنية',
+    techHint: 'تنبيه تلقائي قبل 15 يوماً من انتهاء الصلاحية.',
+    secTires: '3. تغيير الإطارات',
+    tireKmPlaceholder: 'الكيلومترات عند التركيب',
+    secAir: '4. فلتر الهواء',
+    airHint: 'تاريخ آخر تغيير.',
+    saving: 'جاري الحفظ...',
+    saveBtn: 'حفظ دفتر الصيانة',
+    emptyTitle: 'لا يوجد عقد تأمين سيارات مرتبط',
+    emptyDesc:
+      'وفقاً لقواعد GAM، يتوفر دفتر صيانة المركبة حصرياً لعقود تأمين السيارات. إذا كنت تملك عقد سيارات، يمكنك ربطه من لوحة التحكم ("ربط عقد آخر").',
+  },
+}
+
 function getDaysUntil(dateStr: string | null): number | null {
   if (!dateStr) return null
   const [y, m, d] = dateStr.split('-').map(Number)
   const target = Date.UTC(y, m - 1, d)
   const now = new Date()
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate()
+  )
   return Math.round((target - today) / (1000 * 60 * 60 * 24))
 }
 
 function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
   const router = useRouter()
+  const { locale } = useLanguage()
+  const c = COPY[locale]
+  const dateLocale = getDateLocale(locale)
+
   const [lastOilDate, setLastOilDate] = useState(
     entry.last_oil_change_date || ''
   )
@@ -91,7 +225,7 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
       return
     }
 
-    setMessage('Carnet d’entretien enregistré avec succès.')
+    setMessage(c.savedOk)
     router.refresh()
   }
 
@@ -100,15 +234,15 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5EBE5] pb-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-            Contrat Automobile · {entry.policy_number}
+            {c.autoPolicy} · {entry.policy_number}
           </p>
           <h2 className="mt-1 text-xl font-bold text-[#174B2D]">
             {[entry.vehicle_make, entry.vehicle_model]
               .filter(Boolean)
-              .join(' ') || 'Véhicule assuré'}
+              .join(' ') || c.insuredVehicle}
           </h2>
           <p className="mt-1 text-xs text-[#718075]">
-            Immatriculation : {entry.vehicle_registration || 'Non renseignée'}
+            {c.registration}: {entry.vehicle_registration || c.notProvided}
           </p>
         </div>
 
@@ -122,8 +256,8 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
               }`}
             >
               {remainingOilKm <= 0
-                ? `Vidange dépassée de ${Math.abs(remainingOilKm)} km`
-                : `Prochaine vidange dans ${remainingOilKm.toLocaleString('fr-FR')} km`}
+                ? c.oilOverdue(Math.abs(remainingOilKm).toLocaleString(dateLocale))
+                : c.oilNextIn(remainingOilKm.toLocaleString(dateLocale))}
             </span>
           )}
 
@@ -136,14 +270,17 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
               }`}
             >
               {techDaysLeft <= 15 && (
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
               )}
               <span>
                 {techDaysLeft < 0
-                  ? `Contrôle technique expiré (${Math.abs(techDaysLeft)}j)`
+                  ? c.techExpired(Math.abs(techDaysLeft))
                   : techDaysLeft <= 15
-                    ? `Contrôle technique dans ${techDaysLeft} jour(s)`
-                    : `Contrôle technique valide (${techDaysLeft}j)`}
+                    ? c.techSoon(techDaysLeft)
+                    : c.techValid(techDaysLeft)}
               </span>
             </span>
           )}
@@ -163,15 +300,14 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
       )}
 
       <form onSubmit={handleSave} className="mt-6 space-y-6">
-        {/* Vidange */}
         <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-5">
           <h3 className="text-sm font-bold uppercase tracking-wider text-[#174B2D]">
-            1. Suivi vidange
+            {c.secOil}
           </h3>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="block text-xs font-semibold text-[#59685E]">
-                Date dernière vidange
+                {c.lastOilDate}
               </label>
               <input
                 type="date"
@@ -182,20 +318,20 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#59685E]">
-                Kilométrage dernière vidange
+                {c.lastOilKm}
               </label>
               <input
                 type="number"
                 min={0}
                 value={lastOilKm}
                 onChange={(e) => setLastOilKm(e.target.value)}
-                placeholder="Ex. 65000"
+                placeholder={c.oilKmPlaceholder}
                 className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#59685E]">
-                Vidange chaque (km)
+                {c.oilEveryKm}
               </label>
               <input
                 type="number"
@@ -208,29 +344,26 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#59685E]">
-                Kilométrage actuel
+                {c.currentKm}
               </label>
               <input
                 type="number"
                 min={0}
                 value={currentKm}
                 onChange={(e) => setCurrentKm(e.target.value)}
-                placeholder="Ex. 72400"
+                placeholder={c.curKmPlaceholder}
                 className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>
         </div>
 
-        {/* Contrôle technique, pneus, filtre à air */}
         <div className="grid gap-4 md:grid-cols-3">
           <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#174B2D]">
-              2. Contrôle technique
+              {c.secTech}
             </h3>
-            <p className="mt-1 text-[11px] text-[#718075]">
-              Alerte automatique 15 jours avant expiration.
-            </p>
+            <p className="mt-1 text-[11px] text-[#718075]">{c.techHint}</p>
             <input
               type="date"
               value={techExpiry}
@@ -241,7 +374,7 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
 
           <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#174B2D]">
-              3. Changement de pneus
+              {c.secTires}
             </h3>
             <div className="mt-3 space-y-2">
               <input
@@ -255,7 +388,7 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
                 min={0}
                 value={tireKm}
                 onChange={(e) => setTireKm(e.target.value)}
-                placeholder="Km à l’installation"
+                placeholder={c.tireKmPlaceholder}
                 className="w-full border border-[#D5DED6] bg-white px-3 py-2 text-sm"
               />
             </div>
@@ -263,11 +396,9 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
 
           <div className="border border-[#E5EBE5] bg-[#FAFBF9] p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#174B2D]">
-              4. Filtre à air
+              {c.secAir}
             </h3>
-            <p className="mt-1 text-[11px] text-[#718075]">
-              Date du dernier changement.
-            </p>
+            <p className="mt-1 text-[11px] text-[#718075]">{c.airHint}</p>
             <input
               type="date"
               value={airFilterDate}
@@ -280,9 +411,9 @@ function VehicleCard({ entry }: { entry: VehicleLogbookEntry }) {
         <button
           type="submit"
           disabled={saving}
-          className="bg-[#176B3A] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
+          className="min-h-[44px] bg-[#176B3A] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
         >
-          {saving ? 'Enregistrement...' : 'Enregistrer le carnet d’entretien'}
+          {saving ? c.saving : c.saveBtn}
         </button>
       </form>
     </article>
@@ -294,18 +425,15 @@ export default function VehicleLogbookClient({
 }: {
   entries: VehicleLogbookEntry[]
 }) {
+  const { locale } = useLanguage()
+  const c = COPY[locale]
+
   if (entries.length === 0) {
     return (
       <div className="border border-[#DCE4DC] bg-white p-8 text-center">
-        <h2 className="text-lg font-bold text-[#174B2D]">
-          Aucun contrat Automobile lié
-        </h2>
+        <h2 className="text-lg font-bold text-[#174B2D]">{c.emptyTitle}</h2>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#718075]">
-          Conformément aux règles métier GAM, le carnet d’entretien du véhicule
-          est disponible exclusivement pour les contrats de branche{' '}
-          <strong>Automobile</strong>. Si vous détenez un contrat Automobile,
-          vous pouvez l’associer depuis votre tableau de bord (« Ajouter un autre
-          contrat »).
+          {c.emptyDesc}
         </p>
       </div>
     )

@@ -92,7 +92,7 @@ export default function Home() {
               className="inline-flex min-h-[48px] items-center justify-center gap-2 bg-[#176B3A] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-[#10552D]"
             >
               <span>{t('home.ctaCreate')}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
             </Link>
 
             <Link
@@ -151,7 +151,7 @@ export default function Home() {
 
                 <div className="border border-[#E1E9DF] p-4">
                   <div className="mb-3 flex h-9 w-9 items-center justify-center bg-[#FBF7E7] text-[#9A7A21]">
-                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                    <ArrowRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
                   </div>
                   <p className="text-sm font-semibold text-[#26392D]">
                     {t('home.services')}
@@ -251,12 +251,10 @@ export default function Home() {
               IMPACT GAM
             </p>
             <p className="mt-1 text-xs text-[#89958C]">
-              {t('brand.subtitle')} · Prototype
+              {t('brand.subtitle')}
             </p>
           </div>
-          <p className="text-xs text-[#89958C]">
-            © 2026 Impact GAM. Tous droits réservés.
-          </p>
+          <p className="text-xs text-[#89958C]">{t('footer.rights')}</p>
         </div>
       </footer>
     </main>

@@ -36,12 +36,12 @@ export default function LoginPage() {
 
     if (roleError) {
       console.error('Staff role verification error:', roleError.message)
-      setError('Impossible de vérifier vos autorisations. Veuillez réessayer.')
+      setError(t('login.errRole'))
       setLoading(false)
       return
     }
 
-    setMessage('Connexion réussie ! Redirection en cours...')
+    setMessage(t('login.msgSuccess'))
     setLoading(false)
 
     if (isStaff) {
@@ -74,7 +74,7 @@ export default function LoginPage() {
 
     setEmail(normalizedEmail)
     setStep('otp')
-    setMessage('Un code de vérification a été envoyé à votre adresse e-mail.')
+    setMessage(t('login.msgOtpSent'))
   }
 
   async function sendOTP(e: FormEvent<HTMLFormElement>) {
@@ -97,7 +97,7 @@ export default function LoginPage() {
 
     if (verifyError) {
       setLoading(false)
-      setError('Code invalide ou expiré. Veuillez réessayer.')
+      setError(t('login.errOtpInvalid'))
       return
     }
 
@@ -118,7 +118,7 @@ export default function LoginPage() {
 
     if (signInError) {
       setLoading(false)
-      setError('Adresse e-mail ou mot de passe incorrect.')
+      setError(t('login.errBadCreds'))
       return
     }
 
@@ -336,7 +336,7 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Code OTP (6 chiffres)</label>
+                  <label className={labelClass}>{t('login.otpLabel')}</label>
                   <input
                     className={`${inputClass} text-center text-2xl font-bold tracking-[0.45em]`}
                     type="text"

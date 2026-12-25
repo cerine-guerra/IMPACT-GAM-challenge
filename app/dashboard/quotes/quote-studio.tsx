@@ -4,7 +4,9 @@ import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { recommendPacksForBudget } from '@/lib/gam-data'
+import { recommendPacksForBudget, translateContractType } from '@/lib/gam-data'
+import { useLanguage } from '@/lib/i18n'
+import { getDateLocale, type Locale } from '@/lib/translations'
 
 export type QuoteRecord = {
   id: string
@@ -27,22 +29,212 @@ const CONTRACT_TYPES = [
   'Multirisque professionnelle',
 ]
 
-const STATUS_META: Record<string, { label: string; cls: string }> = {
-  requested: {
-    label: 'Demandé — en étude',
-    cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+const STATUS_META: Record<
+  Locale,
+  Record<string, { label: string; cls: string }>
+> = {
+  fr: {
+    requested: {
+      label: 'Demandé — en étude',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    ready: {
+      label: 'Devis prêt',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    converted: {
+      label: 'Souscrit / Abouti',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    cancelled: {
+      label: 'Annulé',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
   },
-  ready: {
-    label: 'Devis prêt',
-    cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+  en: {
+    requested: {
+      label: 'Requested — under review',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    ready: {
+      label: 'Quote ready',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    converted: {
+      label: 'Converted / Subscribed',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    cancelled: {
+      label: 'Cancelled',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
   },
-  converted: {
-    label: 'Souscrit / Abouti',
-    cls: 'border-blue-200 bg-blue-50 text-blue-700',
+  ar: {
+    requested: {
+      label: 'مطلوب — قيد الدراسة',
+      cls: 'border-[#E8DCA8] bg-[#FBF7E8] text-[#80691C]',
+    },
+    ready: {
+      label: 'عرض السعر جاهز',
+      cls: 'border-[#D5E6D5] bg-[#EFF7ED] text-[#176B3A]',
+    },
+    converted: {
+      label: 'تم الاكتتاب',
+      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+    },
+    cancelled: {
+      label: 'ملغى',
+      cls: 'border-gray-200 bg-gray-100 text-gray-600',
+    },
   },
-  cancelled: {
-    label: 'Annulé',
-    cls: 'border-gray-200 bg-gray-100 text-gray-600',
+}
+
+const COPY: Record<
+  Locale,
+  {
+    invalidBudget: string
+    saveErr: string
+    savedSuccess: (type: string, pack: string) => string
+    simTag: string
+    simTitle: string
+    simSub: string
+    disclaimer: string
+    typeLabel: string
+    budgetLabel: string
+    assetLabel: string
+    assetPlaceholder: string
+    notesLabel: string
+    notesPlaceholder: string
+    recommendedBadge: (rank: number) => string
+    withinBudget: string
+    currencyShort: string
+    perYearEst: string
+    tradeOffLabel: string
+    saving: string
+    requestBtn: string
+    myQuotesTitle: (n: number) => string
+    myQuotesSub: string
+    emptyTitle: string
+    emptySub: string
+    quoteRef: string
+    branch: string
+    chosenPack: string
+    indicatedBudget: string
+    indicativeEst: string
+    requestDate: string
+    gamReply: string
+  }
+> = {
+  fr: {
+    invalidBudget: 'Veuillez saisir un budget valide en DZD.',
+    saveErr: 'Impossible d’enregistrer votre devis.',
+    savedSuccess: (type, pack) =>
+      `Votre demande de devis (${type} — ${pack}) a été enregistrée. Vous serez notifié dès que le devis définitif sera prêt.`,
+    simTag: 'Simulateur budgétaire transparent',
+    simTitle: 'Trouvez le pack GAM adapté à votre budget',
+    simSub:
+      'Indiquez la branche souhaitée et le budget annuel dont vous disposez pour comparer les 3 formules les plus pertinentes.',
+    disclaimer:
+      'Barème prototype configurable : les montants affichés sont indicatifs et ne constituent pas un tarif contractuel officiel GAM Assurance.',
+    typeLabel: 'Type d’assurance *',
+    budgetLabel: 'Budget annuel disponible (DZD) *',
+    assetLabel: 'Bien / Véhicule / Destination (facultatif)',
+    assetPlaceholder: 'Ex. Renault Clio 2022, F3 Alger...',
+    notesLabel: 'Précisions complémentaires (facultatif)',
+    notesPlaceholder: 'Ex. Paiement semestriel souhaité, besoin d’assistance...',
+    recommendedBadge: (rank) => `#${rank} Recommandé`,
+    withinBudget: 'Dans votre budget',
+    currencyShort: 'DA',
+    perYearEst: 'DZD / an (estimé)',
+    tradeOffLabel: 'Compromis',
+    saving: 'Enregistrement...',
+    requestBtn: 'Demander ce devis officiel',
+    myQuotesTitle: (n) => `Mes devis (${n})`,
+    myQuotesSub:
+      'Suivez l’état de vos demandes de devis et les retours des conseillers GAM.',
+    emptyTitle: 'Aucun devis demandé pour le moment',
+    emptySub:
+      'Sélectionnez une formule ci-dessus pour soumettre votre première demande.',
+    quoteRef: 'Référence devis',
+    branch: 'Branche',
+    chosenPack: 'Formule choisie',
+    indicatedBudget: 'Budget indiqué',
+    indicativeEst: 'Estimation indicative',
+    requestDate: 'Date de demande',
+    gamReply: 'Retour GAM',
+  },
+  en: {
+    invalidBudget: 'Please enter a valid budget in DZD.',
+    saveErr: 'Unable to save your quote request.',
+    savedSuccess: (type, pack) =>
+      `Your quote request (${type} — ${pack}) has been saved. You will be notified as soon as your official quote is ready.`,
+    simTag: 'Transparent budget simulator',
+    simTitle: 'Find the GAM plan that fits your budget',
+    simSub:
+      'Choose your insurance line and available annual budget to compare the top 3 matching plans.',
+    disclaimer:
+      'Configurable prototype pricing table: displayed figures are indicative only and do not constitute an official GAM Assurance binding tariff.',
+    typeLabel: 'Insurance type *',
+    budgetLabel: 'Available annual budget (DZD) *',
+    assetLabel: 'Property / Vehicle / Destination (optional)',
+    assetPlaceholder: 'E.g. Renault Clio 2022, 3-room apartment Algiers...',
+    notesLabel: 'Additional notes (optional)',
+    notesPlaceholder: 'E.g. Semi-annual payment preferred, roadside assistance...',
+    recommendedBadge: (rank) => `#${rank} Recommended`,
+    withinBudget: 'Within budget',
+    currencyShort: 'DZD',
+    perYearEst: 'DZD / year (estimated)',
+    tradeOffLabel: 'Trade-off',
+    saving: 'Saving...',
+    requestBtn: 'Request this official quote',
+    myQuotesTitle: (n) => `My quotes (${n})`,
+    myQuotesSub:
+      'Track the status of your quote requests and advisor responses from GAM.',
+    emptyTitle: 'No quotes requested yet',
+    emptySub: 'Select a plan above to submit your first quote request.',
+    quoteRef: 'Quote reference',
+    branch: 'Line of business',
+    chosenPack: 'Selected plan',
+    indicatedBudget: 'Stated budget',
+    indicativeEst: 'Indicative estimate',
+    requestDate: 'Request date',
+    gamReply: 'GAM Advisor note',
+  },
+  ar: {
+    invalidBudget: 'يرجى إدخال ميزانية صالحة بالدينار الجزائري.',
+    saveErr: 'تعذر تسجيل طلب عرض السعر.',
+    savedSuccess: (type, pack) =>
+      `تم تسجيل طلب عرض السعر (${type} — ${pack}) بنجاح. سيتم إشعارك فور جاهزية العرض الرسمي.`,
+    simTag: 'محاكي الميزانية الشفاف',
+    simTitle: 'اعثر على باقة GAM المناسبة لميزانيتك',
+    simSub:
+      'حدّد فرع التأمين المطلوب والميزانية السنوية المتاحة لمقارنة أفضل 3 عروض مناسبة لك.',
+    disclaimer:
+      'جدول أسعار تجريبي قابل للتعديل: المبالغ المعروضة استرشادية فقط ولا تشكل تسعيرة تعاقدية رسمية من GAM للتأمين.',
+    typeLabel: 'نوع التأمين *',
+    budgetLabel: 'الميزانية السنوية المتاحة (دج) *',
+    assetLabel: 'الممتلكات / المركبة / الوجهة (اختياري)',
+    assetPlaceholder: 'مثال: رونو كليو 2022، شقة F3 بالجزائر...',
+    notesLabel: 'ملاحظات إضافية (اختياري)',
+    notesPlaceholder: 'مثال: الدفع نصف السنوي مفضل، الحاجة لخدمة المساعدة...',
+    recommendedBadge: (rank) => `المقترح #${rank}`,
+    withinBudget: 'ضمن ميزانيتك',
+    currencyShort: 'دج',
+    perYearEst: 'دج / سنوياً (تقديري)',
+    tradeOffLabel: 'المفاضلة',
+    saving: 'جاري التسجيل...',
+    requestBtn: 'طلب هذا العرض الرسمي',
+    myQuotesTitle: (n) => `عروض أسعاري (${n})`,
+    myQuotesSub: 'تابع حالة طلبات عروض الأسعار وردود مستشاري GAM.',
+    emptyTitle: 'لم يتم طلب أي عرض سعر بعد',
+    emptySub: 'اختر باقة من الأعلى لتقديم طلبك الأول.',
+    quoteRef: 'مرجع عرض السعر',
+    branch: 'الفرع',
+    chosenPack: 'الباقة المختارة',
+    indicatedBudget: 'الميزانية المحددة',
+    indicativeEst: 'التقدير الاسترشادي',
+    requestDate: 'تاريخ الطلب',
+    gamReply: 'رد مستشار GAM',
   },
 }
 
@@ -52,6 +244,11 @@ export default function QuoteStudio({
   initialQuotes: QuoteRecord[]
 }) {
   const router = useRouter()
+  const { locale } = useLanguage()
+  const c = COPY[locale]
+  const dateLocale = getDateLocale(locale)
+  const statusMap = STATUS_META[locale]
+
   const [quotes, setQuotes] = useState<QuoteRecord[]>(initialQuotes)
   const [contractType, setContractType] = useState('Automobile')
   const [budget, setBudget] = useState('45000')
@@ -62,7 +259,11 @@ export default function QuoteStudio({
   const [success, setSuccess] = useState('')
 
   const numericBudget = Math.max(1000, Number(budget) || 0)
-  const recommendations = recommendPacksForBudget(contractType, numericBudget)
+  const recommendations = recommendPacksForBudget(
+    contractType,
+    numericBudget,
+    locale
+  )
 
   async function requestQuote(
     packName: string,
@@ -74,7 +275,7 @@ export default function QuoteStudio({
     setSuccess('')
 
     if (numericBudget < 1000) {
-      setError('Veuillez saisir un budget valide en DZD.')
+      setError(c.invalidBudget)
       return
     }
 
@@ -93,7 +294,7 @@ export default function QuoteStudio({
     })
 
     if (rpcError || !data) {
-      setError(rpcError?.message || 'Impossible d’enregistrer votre devis.')
+      setError(rpcError?.message || c.saveErr)
       setSubmittingPack(null)
       return
     }
@@ -104,7 +305,7 @@ export default function QuoteStudio({
     }
 
     setSuccess(
-      `Votre demande de devis (${contractType} — ${packName}) a été enregistrée. Vous serez notifié dès que le devis définitif sera prêt.`
+      c.savedSuccess(translateContractType(contractType, locale), packName)
     )
     setNotes('')
     setVehicleOrAsset('')
@@ -114,29 +315,24 @@ export default function QuoteStudio({
 
   return (
     <div className="space-y-10">
-      {/* Budget-first Quote Simulator */}
       <section className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)] sm:p-8">
         <div className="border-b border-[#E5EBE5] pb-5">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-            Simulateur budgétaire transparent
+            {c.simTag}
           </p>
           <h2 className="mt-2 text-2xl font-bold text-[#174B2D]">
-            Trouvez le pack GAM adapté à votre budget
+            {c.simTitle}
           </h2>
-          <p className="mt-2 text-sm text-[#718075]">
-            Indiquez la branche souhaitée et le budget annuel dont vous disposez
-            pour comparer les 3 formules les plus pertinentes.
-          </p>
-          <div className="mt-4 border-l-4 border-[#E7C85B] bg-[#FBF7E7] px-4 py-2.5 text-xs text-[#65551D]">
-            Barème prototype configurable : les montants affichés sont indicatifs
-            et ne constituent pas un tarif contractuel officiel GAM Assurance.
+          <p className="mt-2 text-sm text-[#718075]">{c.simSub}</p>
+          <div className="mt-4 border-s-4 border-[#E7C85B] bg-[#FBF7E7] px-4 py-2.5 text-xs text-[#65551D]">
+            {c.disclaimer}
           </div>
         </div>
 
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className="block text-sm font-semibold text-[#26392D]">
-              Type d’assurance *
+              {c.typeLabel}
             </label>
             <select
               value={contractType}
@@ -145,7 +341,7 @@ export default function QuoteStudio({
             >
               {CONTRACT_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {translateContractType(type, locale)}
                 </option>
               ))}
             </select>
@@ -153,7 +349,7 @@ export default function QuoteStudio({
 
           <div>
             <label className="block text-sm font-semibold text-[#26392D]">
-              Budget annuel disponible (DZD) *
+              {c.budgetLabel}
             </label>
             <input
               type="number"
@@ -167,13 +363,13 @@ export default function QuoteStudio({
 
           <div>
             <label className="block text-sm font-semibold text-[#26392D]">
-              Bien / Véhicule / Destination (facultatif)
+              {c.assetLabel}
             </label>
             <input
               type="text"
               value={vehicleOrAsset}
               onChange={(e) => setVehicleOrAsset(e.target.value)}
-              placeholder="Ex. Renault Clio 2022, F3 Alger..."
+              placeholder={c.assetPlaceholder}
               className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#176B3A]"
             />
           </div>
@@ -181,13 +377,13 @@ export default function QuoteStudio({
 
         <div className="mt-4">
           <label className="block text-sm font-semibold text-[#26392D]">
-            Précisions complémentaires (facultatif)
+            {c.notesLabel}
           </label>
           <input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Ex. Paiement semestriel souhaité, besoin d’assistance..."
+            placeholder={c.notesPlaceholder}
             className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#176B3A]"
           />
         </div>
@@ -205,7 +401,6 @@ export default function QuoteStudio({
           </div>
         )}
 
-        {/* Top 3 Ranked Recommendations */}
         <div className="mt-7 grid gap-5 lg:grid-cols-3">
           {recommendations.map((rec) => (
             <article
@@ -225,7 +420,7 @@ export default function QuoteStudio({
                         : 'bg-[#EDF5EC] text-[#174B2D]'
                     }`}
                   >
-                    #{rec.rank} Recommandé
+                    {c.recommendedBadge(rec.rank)}
                   </span>
 
                   <span
@@ -236,8 +431,8 @@ export default function QuoteStudio({
                     }`}
                   >
                     {rec.fitsBudget
-                      ? 'Dans votre budget'
-                      : `+${rec.priceGapDzd.toLocaleString('fr-FR')} DA`}
+                      ? c.withinBudget
+                      : `+${rec.priceGapDzd.toLocaleString(dateLocale)} ${c.currencyShort}`}
                   </span>
                 </div>
 
@@ -246,9 +441,9 @@ export default function QuoteStudio({
                 </h3>
 
                 <p className="mt-2 text-2xl font-black text-[#176B3A]">
-                  {rec.annualPremiumDzd.toLocaleString('fr-FR')}{' '}
+                  {rec.annualPremiumDzd.toLocaleString(dateLocale)}{' '}
                   <span className="text-xs font-semibold text-[#718075]">
-                    DZD / an (estimé)
+                    {c.perYearEst}
                   </span>
                 </p>
 
@@ -259,14 +454,17 @@ export default function QuoteStudio({
                 <ul className="mt-4 space-y-1.5 border-t border-[#E5EBE5] pt-3 text-xs text-[#435449]">
                   {rec.guarantees.map((g) => (
                     <li key={g} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#176B3A]" aria-hidden="true" />
+                      <Check
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#176B3A]"
+                        aria-hidden="true"
+                      />
                       <span>{g}</span>
                     </li>
                   ))}
                 </ul>
 
                 <p className="mt-3 border-t border-[#E5EBE5] pt-3 text-[11px] leading-4 text-[#80691C]">
-                  <strong>Compromis :</strong> {rec.tradeOff}
+                  <strong>{c.tradeOffLabel}:</strong> {rec.tradeOff}
                 </p>
               </div>
 
@@ -274,41 +472,32 @@ export default function QuoteStudio({
                 type="button"
                 disabled={submittingPack !== null}
                 onClick={() => requestQuote(rec.packName, rec.annualPremiumDzd)}
-                className="mt-5 w-full bg-[#176B3A] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-50"
+                className="mt-5 min-h-[44px] w-full bg-[#176B3A] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-50"
               >
-                {submittingPack === rec.packName
-                  ? 'Enregistrement...'
-                  : 'Demander ce devis officiel'}
+                {submittingPack === rec.packName ? c.saving : c.requestBtn}
               </button>
             </article>
           ))}
         </div>
       </section>
 
-      {/* Mes Devis History */}
       <section>
         <div className="border-b border-[#DCE4DC] pb-3">
           <h2 className="text-xl font-bold text-[#174B2D]">
-            Mes devis ({quotes.length})
+            {c.myQuotesTitle(quotes.length)}
           </h2>
-          <p className="mt-1 text-sm text-[#718075]">
-            Suivez l’état de vos demandes de devis et les retours des conseillers GAM.
-          </p>
+          <p className="mt-1 text-sm text-[#718075]">{c.myQuotesSub}</p>
         </div>
 
         {quotes.length === 0 ? (
           <div className="mt-5 border border-[#DCE4DC] bg-white p-10 text-center">
-            <p className="font-semibold text-[#174B2D]">
-              Aucun devis demandé pour le moment
-            </p>
-            <p className="mt-1 text-sm text-[#718075]">
-              Sélectionnez une formule ci-dessus pour soumettre votre première demande.
-            </p>
+            <p className="font-semibold text-[#174B2D]">{c.emptyTitle}</p>
+            <p className="mt-1 text-sm text-[#718075]">{c.emptySub}</p>
           </div>
         ) : (
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             {quotes.map((quote) => {
-              const meta = STATUS_META[quote.status] || STATUS_META.requested
+              const meta = statusMap[quote.status] || statusMap.requested
               return (
                 <article
                   key={quote.id}
@@ -317,51 +506,63 @@ export default function QuoteStudio({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold uppercase text-[#89958C]">
-                        Référence devis
+                        {c.quoteRef}
                       </p>
                       <h3 className="mt-1 text-lg font-bold text-[#174B2D]">
                         {quote.quote_number}
                       </h3>
                     </div>
-                    <span className={`border px-2.5 py-1 text-xs font-semibold ${meta.cls}`}>
+                    <span
+                      className={`border px-2.5 py-1 text-xs font-semibold ${meta.cls}`}
+                    >
                       {meta.label}
                     </span>
                   </div>
 
                   <div className="mt-4 space-y-2 border-t border-[#E5EBE5] pt-4 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-[#718075]">Branche</span>
-                      <span className="font-medium">{quote.contract_type}</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#718075]">{c.branch}</span>
+                      <span className="font-medium">
+                        {translateContractType(quote.contract_type, locale)}
+                      </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#718075]">Formule choisie</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#718075]">{c.chosenPack}</span>
                       <span className="font-semibold text-[#174B2D]">
                         {quote.selected_pack}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#718075]">Budget indiqué</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#718075]">
+                        {c.indicatedBudget}
+                      </span>
                       <span className="font-medium">
-                        {Number(quote.budget_dzd).toLocaleString('fr-FR')} DA
+                        {Number(quote.budget_dzd).toLocaleString(dateLocale)}{' '}
+                        {c.currencyShort}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#718075]">Estimation indicative</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#718075]">{c.indicativeEst}</span>
                       <span className="font-semibold text-[#176B3A]">
-                        {Number(quote.estimated_premium_dzd).toLocaleString('fr-FR')} DA
+                        {Number(quote.estimated_premium_dzd).toLocaleString(
+                          dateLocale
+                        )}{' '}
+                        {c.currencyShort}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#718075]">Date de demande</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#718075]">{c.requestDate}</span>
                       <span className="font-medium">
-                        {new Date(quote.created_at).toLocaleDateString('fr-FR')}
+                        {new Date(quote.created_at).toLocaleDateString(
+                          dateLocale
+                        )}
                       </span>
                     </div>
                   </div>
 
                   {quote.staff_note && (
-                    <div className="mt-4 border-l-4 border-[#176B3A] bg-[#EFF7ED] p-3 text-xs text-[#174B2D]">
-                      <strong>Retour GAM :</strong> {quote.staff_note}
+                    <div className="mt-4 border-s-4 border-[#176B3A] bg-[#EFF7ED] p-3 text-xs text-[#174B2D]">
+                      <strong>{c.gamReply}:</strong> {quote.staff_note}
                     </div>
                   )}
                 </article>

@@ -4,6 +4,49 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import type { Locale } from '@/lib/translations'
+
+const COPY: Record<
+  Locale,
+  {
+    pending: string
+    underReview: string
+    approved: string
+    rejected: string
+    notePlaceholder: string
+    save: string
+    savedMsg: string
+  }
+> = {
+  fr: {
+    pending: 'En attente',
+    underReview: 'En cours de vérification',
+    approved: 'Validé',
+    rejected: 'Refusé — à remplacer',
+    notePlaceholder: 'Note pour le client (facultatif)...',
+    save: 'Enregistrer',
+    savedMsg: 'Statut mis à jour et client notifié.',
+  },
+  en: {
+    pending: 'Pending',
+    underReview: 'Under review',
+    approved: 'Approved',
+    rejected: 'Rejected — replace',
+    notePlaceholder: 'Note for customer (optional)...',
+    save: 'Save',
+    savedMsg: 'Status updated and customer notified.',
+  },
+  ar: {
+    pending: 'قيد الانتظار',
+    underReview: 'قيد التحقق',
+    approved: 'معتمدة',
+    rejected: 'مرفوضة — للاستبدال',
+    notePlaceholder: 'ملاحظة للزبون (اختياري)...',
+    save: 'حفظ',
+    savedMsg: 'تم تحديث الحالة وإشعار الزبون.',
+  },
+}
 
 export default function DocReviewControls({
   documentId,
@@ -15,6 +58,9 @@ export default function DocReviewControls({
   currentNote: string | null
 }) {
   const router = useRouter()
+  const { locale } = useLanguage()
+  const c = COPY[locale]
+
   const [status, setStatus] = useState(currentStatus)
   const [note, setNote] = useState(currentNote || '')
   const [saving, setSaving] = useState(false)
@@ -42,7 +88,7 @@ export default function DocReviewControls({
       return
     }
 
-    setMessage('Statut mis à jour et client notifié.')
+    setMessage(c.savedMsg)
     router.refresh()
   }
 
@@ -53,17 +99,17 @@ export default function DocReviewControls({
         onChange={(e) => setStatus(e.target.value)}
         className="border border-[#D5DED6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#174B2D]"
       >
-        <option value="pending">En attente</option>
-        <option value="under_review">En cours de vérification</option>
-        <option value="approved">Validé</option>
-        <option value="rejected">Refusé — à remplacer</option>
+        <option value="pending">{c.pending}</option>
+        <option value="under_review">{c.underReview}</option>
+        <option value="approved">{c.approved}</option>
+        <option value="rejected">{c.rejected}</option>
       </select>
 
       <input
         type="text"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Note pour le client (facultatif)..."
+        placeholder={c.notePlaceholder}
         className="flex-1 border border-[#D5DED6] bg-white px-2.5 py-1.5 text-xs"
       />
 
@@ -71,9 +117,9 @@ export default function DocReviewControls({
         type="button"
         onClick={saveReview}
         disabled={saving}
-        className="bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D] disabled:opacity-50"
+        className="min-h-[36px] bg-[#176B3A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174B2D] disabled:opacity-50"
       >
-        {saving ? '...' : 'Enregistrer'}
+        {saving ? '...' : c.save}
       </button>
 
       {message && (

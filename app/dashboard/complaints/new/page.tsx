@@ -1,9 +1,11 @@
-/* eslint-disable react/no-unescaped-entities */
-
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
+import { getServerLocale } from '@/lib/i18n-server'
+import type { Locale } from '@/lib/translations'
+import PortalHeader from '@/components/portal-header'
 import ComplaintForm from './complaint-form'
 
 export const instant = false
@@ -14,10 +16,45 @@ type Policy = {
   contract_type: string | null
 }
 
+const UI: Record<
+  Locale,
+  {
+    back: string
+    tag: string
+    title: string
+    sub: string
+    footer: string
+  }
+> = {
+  fr: {
+    back: 'Retour aux réclamations',
+    tag: 'Assistance et relation client',
+    title: 'Déposer une réclamation',
+    sub: 'Décrivez votre demande avec précision afin de permettre à nos services de l’examiner.',
+    footer: 'Impact GAM · Espace client sécurisé',
+  },
+  en: {
+    back: 'Back to complaints',
+    tag: 'Customer support & relations',
+    title: 'Submit a complaint',
+    sub: 'Describe your request clearly so our customer care team can investigate and respond promptly.',
+    footer: 'Impact GAM · Secure customer portal',
+  },
+  ar: {
+    back: 'العودة إلى الشكاوى',
+    tag: 'الدعم وعلاقة الزبائن',
+    title: 'تقديم شكوى جديدة',
+    sub: 'صف طلبك بدقة لتمكين مصالحنا من دراسته والرد عليك في أقرب وقت.',
+    footer: 'Impact GAM · فضاء الزبائن المؤمّن',
+  },
+}
+
 export default async function NewComplaintPage() {
   await io()
 
   const supabase = await createClient()
+  const locale = await getServerLocale()
+  const ui = UI[locale]
 
   const {
     data: { user },
@@ -62,55 +99,35 @@ export default async function NewComplaintPage() {
   }
 
   const policies = (data || []) as Policy[]
-  console.log('Policies received:', policies)
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-      <header className="border-b border-[#E1E8E0] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center bg-[#176B3A] text-sm font-black text-white">
-              GAM
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-wide text-[#174B2D]">
-                IMPACT GAM
-              </p>
-              <p className="text-xs text-[#718075]">Espace personnel</p>
-            </div>
-          </div>
-
-          <Link
-            href="/dashboard/complaints"
-            className="border border-[#D5DED6] px-4 py-2 text-sm font-semibold text-[#287044] transition hover:bg-[#F4F6F2]"
-          >
-            Retour aux réclamations
-          </Link>
-        </div>
-        <div className="h-1 bg-[#176B3A]" />
-      </header>
+      <PortalHeader accountType="client" activePath="complaints" />
 
       <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-          Assistance et relation client
+        <Link
+          href="/dashboard/complaints"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B3A] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+          <span>{ui.back}</span>
+        </Link>
+
+        <p className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
+          {ui.tag}
         </p>
 
-        <h1 className="mt-2 text-3xl font-bold text-[#174B2D]">
-          Déposer une réclamation
+        <h1 className="mt-2 text-2xl font-bold text-[#174B2D] sm:text-3xl">
+          {ui.title}
         </h1>
 
-        <p className="mt-3 text-sm leading-6 text-[#718075]">
-          Décrivez votre demande avec précision afin de permettre à nos
-          services de l'examiner.
-        </p>
+        <p className="mt-3 text-sm leading-6 text-[#718075]">{ui.sub}</p>
 
         <section className="mt-8 border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)] sm:p-8">
           <ComplaintForm policies={policies} />
         </section>
 
-        <p className="mt-8 text-center text-xs text-[#89958C]">
-          Impact GAM · Espace client sécurisé
-        </p>
+        <p className="mt-8 text-center text-xs text-[#89958C]">{ui.footer}</p>
       </div>
     </main>
   )

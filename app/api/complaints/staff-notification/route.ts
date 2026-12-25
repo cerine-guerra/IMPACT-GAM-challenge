@@ -1,7 +1,57 @@
 
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeLocale, type Locale } from '@/lib/translations'
+
+const STAFF_API_ERR: Record<Locale, Record<string, string>> = {
+  fr: {
+    auth: 'Non autorisé.',
+    denied: 'Accès refusé.',
+    invalid: 'Données invalides.',
+    fetchErr: 'Impossible de récupérer la réclamation.',
+    notFound: 'Réclamation introuvable.',
+    invalidMsg: 'Identifiant du message invalide.',
+    unauthMsg: 'Réponse introuvable ou non autorisée.',
+    unknownStatus: 'Statut inconnu.',
+    noEmail: 'Adresse e-mail du client introuvable.',
+    configErr: 'Configuration e-mail incomplète.',
+    sendFail: 'Échec de l’envoi de la notification.',
+    ok: 'Notification acceptée par Mailjet.',
+    internal: 'Une erreur interne est survenue.',
+  },
+  en: {
+    auth: 'Unauthorized.',
+    denied: 'Access denied.',
+    invalid: 'Invalid payload.',
+    fetchErr: 'Could not retrieve the complaint.',
+    notFound: 'Complaint not found.',
+    invalidMsg: 'Invalid message ID.',
+    unauthMsg: 'Reply not found or unauthorized.',
+    unknownStatus: 'Unknown status.',
+    noEmail: 'Customer email address not found.',
+    configErr: 'Incomplete email configuration.',
+    sendFail: 'Failed to dispatch notification.',
+    ok: 'Notification accepted by Mailjet.',
+    internal: 'An internal error occurred.',
+  },
+  ar: {
+    auth: 'غير مصرح.',
+    denied: 'تم رفض الوصول.',
+    invalid: 'بيانات غير صالحة.',
+    fetchErr: 'تعذر استرجاع الشكوى.',
+    notFound: 'الشكوى غير موجودة.',
+    invalidMsg: 'معرّف الرسالة غير صالح.',
+    unauthMsg: 'الرد غير موجود أو غير مصرح به.',
+    unknownStatus: 'حالة غير معروفة.',
+    noEmail: 'البريد الإلكتروني للزبون غير موجود.',
+    configErr: 'إعدادات البريد الإلكتروني غير مكتملة.',
+    sendFail: 'فشل إرسال الإشعار.',
+    ok: 'تم قبول الإشعار للإرسال بنجاح.',
+    internal: 'حدث خطأ داخلي غير متوقع.',
+  },
+}
 
 
 function escapeHtml(value: string) {
@@ -14,35 +64,30 @@ function escapeHtml(value: string) {
 }
 
 export async function POST(request: Request) {
+  const cookieStore = await cookies()
+  const locale = normalizeLocale(cookieStore.get('impact-gam-lang')?.value)
+  const m = STAFF_API_ERR[locale]
+
   try {
     const supabase = await createClient()
 
-    // Verify the authenticated user.
     const {
       data: { user },
       error: authError,
     } = await supabase.auth.getUser()
 
     if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Non autorisé.' },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: m.auth }, { status: 401 })
     }
 
-    // Verify staff permissions.
     const { data: isStaff, error: roleError } =
       await supabase.rpc('is_staff')
 
     if (roleError || !isStaff) {
-      return NextResponse.json(
-        { error: 'Accès refusé.' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: m.denied }, { status: 403 })
     }
 
     const body = await request.json()
-
     const { complaintId, eventType, messageId } = body
 
     const uuidPattern =
@@ -53,23 +98,15 @@ export async function POST(request: Request) {
       !uuidPattern.test(complaintId) ||
       !['staff_reply', 'status_update'].includes(eventType)
     ) {
-      return NextResponse.json(
-        { error: 'Données invalides.' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: m.invalid }, { status: 400 })
     }
 
-    // Retrieve complaints using the staff-only RPC.
     const { data: complaints, error: complaintsError } =
       await supabase.rpc('get_staff_complaints')
 
     if (complaintsError || !Array.isArray(complaints)) {
       console.error('Complaint retrieval error:', complaintsError?.message)
-
-      return NextResponse.json(
-        { error: 'Impossible de récupérer la réclamation.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.fetchErr }, { status: 500 })
     }
 
     const complaint = complaints.find(
@@ -77,10 +114,7 @@ export async function POST(request: Request) {
     )
 
     if (!complaint) {
-      return NextResponse.json(
-        { error: 'Réclamation introuvable.' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: m.notFound }, { status: 404 })
     }
 
     let emailSubject = ''
@@ -88,14 +122,8 @@ export async function POST(request: Request) {
     let emailContent = ''
 
     if (eventType === 'staff_reply') {
-      if (
-        typeof messageId !== 'string' ||
-        !uuidPattern.test(messageId)
-      ) {
-        return NextResponse.json(
-          { error: 'Identifiant du message invalide.' },
-          { status: 400 }
-        )
+      if (typeof messageId !== 'string' || !uuidPattern.test(messageId)) {
+        return NextResponse.json({ error: m.invalidMsg }, { status: 400 })
       }
 
       // Verify that this is a real reply from the current staff member.
@@ -107,16 +135,13 @@ export async function POST(request: Request) {
           message: string
         }) => item.id === messageId
       )
-      
+
       if (
         !message ||
         message.sender_type !== 'staff' ||
         message.sender_id !== user.id
       ) {
-        return NextResponse.json(
-          { error: 'Réponse introuvable ou non autorisée.' },
-          { status: 403 }
-        )
+        return NextResponse.json({ error: m.unauthMsg }, { status: 403 })
       }
 
       emailSubject = `Nouvelle réponse à votre réclamation ${complaint.complaint_number}`
@@ -144,10 +169,7 @@ export async function POST(request: Request) {
       const statusLabel = labels[complaint.status]
 
       if (!statusLabel) {
-        return NextResponse.json(
-          { error: 'Statut inconnu.' },
-          { status: 400 }
-        )
+        return NextResponse.json({ error: m.unknownStatus }, { status: 400 })
       }
 
       emailSubject = `Mise à jour de votre réclamation ${complaint.complaint_number}`
@@ -171,10 +193,7 @@ export async function POST(request: Request) {
     if (customerError || !customerEmail) {
       console.error('Customer email retrieval error:', customerError?.message)
 
-      return NextResponse.json(
-        { error: 'Adresse email du client introuvable.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.noEmail }, { status: 500 })
     }
 
     // Verify Mailjet configuration.
@@ -186,10 +205,7 @@ export async function POST(request: Request) {
     if (!apiKey || !secretKey || !fromEmail) {
       console.error('Mailjet environment configuration is incomplete.')
 
-      return NextResponse.json(
-        { error: 'Configuration email incomplète.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: m.configErr }, { status: 500 })
     }
 
     // Send the notification.
@@ -240,23 +256,12 @@ export async function POST(request: Request) {
       mailjetResult.Messages?.[0]?.Status !== 'success'
     ) {
       console.error('Mailjet notification error:', mailjetResult)
-
-      return NextResponse.json(
-        { error: 'Échec de l’envoi de la notification.' },
-        { status: 502 }
-      )
+      return NextResponse.json({ error: m.sendFail }, { status: 502 })
     }
 
-    return NextResponse.json({
-      success: true,
-      message: 'Notification acceptée par Mailjet.',
-    })
+    return NextResponse.json({ success: true, message: m.ok })
   } catch (error) {
     console.error('Staff notification error:', error)
-
-    return NextResponse.json(
-      { error: 'Une erreur interne est survenue.' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: m.internal }, { status: 500 })
   }
 }

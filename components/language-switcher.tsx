@@ -24,6 +24,7 @@ export default function LanguageSwitcher() {
             type="button"
             onClick={() => setLocale(item.code)}
             title={item.native}
+            aria-pressed={active}
             className={`min-h-[34px] px-2.5 py-1 text-xs font-semibold transition ${
               active
                 ? 'bg-[#176B3A] text-white'

@@ -1,11 +1,11 @@
-/* eslint-disable react/no-unescaped-entities */
-
 'use client'
 
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, MapPin, Phone } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useLanguage } from '@/lib/i18n'
+import { translateContractType } from '@/lib/gam-data'
 import PreDeclarationDocChecklist from '@/components/pre-declaration-doc-checklist'
 
 type Policy = {
@@ -23,6 +23,7 @@ type Props = {
 }
 
 export default function PreDeclarationForm({ fullName, policies }: Props) {
+  const { t, locale } = useLanguage()
   const [policyNumber, setPolicyNumber] = useState(
     policies[0]?.policy_number || ''
   )
@@ -51,7 +52,6 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
   ].join('-')
 
   const minimumDate = selectedPolicy?.start_date || '1900-01-01'
-
   const maximumDate = selectedPolicy?.expiry_date
     ? selectedPolicy.expiry_date < todayString
       ? selectedPolicy.expiry_date
@@ -62,7 +62,7 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
 
   function detectGpsLocation() {
     if (!('geolocation' in navigator)) {
-      setError('La géolocalisation n’est pas prise en charge par ce navigateur.')
+      setError(t('claims.errGpsUnsupported'))
       return
     }
 
@@ -76,14 +76,12 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
         setIncidentLocation((prev) =>
           prev.trim()
             ? `${prev.trim()} (GPS: ${lat}, ${lng})`
-            : `Position GPS : ${lat}, ${lng}`
+            : `GPS: ${lat}, ${lng}`
         )
         setLocating(false)
       },
       () => {
-        setError(
-          'Impossible de récupérer votre position GPS. Vous pouvez saisir le lieu manuellement.'
-        )
+        setError(t('claims.errGpsDenied'))
         setLocating(false)
       },
       { timeout: 8000 }
@@ -95,7 +93,7 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
     setError('')
 
     if (!incidentDate) {
-      setError('Veuillez renseigner la date de l’incident.')
+      setError(t('claims.errDateRequired'))
       return
     }
 
@@ -104,14 +102,11 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
       incidentDate < minimumDate ||
       incidentDate > maximumDate
     ) {
-      setError(
-        'La date doit être comprise entre la date de début du contrat et sa date de fin, sans dépasser aujourd’hui.'
-      )
+      setError(t('claims.errDateRange'))
       return
     }
 
     setLoading(true)
-
     const supabase = createClient()
 
     const { data, error: submissionError } = await supabase.rpc(
@@ -126,10 +121,7 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
 
     if (submissionError || !data) {
       setLoading(false)
-      setError(
-        submissionError?.message ||
-          'Une erreur est survenue lors de votre demande.'
-      )
+      setError(submissionError?.message || t('claims.loadErr'))
       return
     }
 
@@ -143,17 +135,11 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ declarationId }),
       })
-
       const result = await response.json()
-
-      if (response.ok && result.success === true) {
-        setNotificationStatus('sent')
-      } else {
-        console.error('Notification error:', result)
-        setNotificationStatus('failed')
-      }
-    } catch (notificationError) {
-      console.error('Notification request failed:', notificationError)
+      setNotificationStatus(
+        response.ok && result.success === true ? 'sent' : 'failed'
+      )
+    } catch {
       setNotificationStatus('failed')
     }
 
@@ -162,59 +148,50 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
 
   if (reference) {
     return (
-      <section className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-7">
+      <section className="mt-8 space-y-6 border border-[#DCE4DC] bg-white p-6 sm:p-7">
         <div className="flex h-12 w-12 items-center justify-center bg-[#EFF7ED] text-[#176B3A]">
           <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
 
         <div>
           <h2 className="text-xl font-bold text-[#174B2D]">
-            Pré-déclaration enregistrée
+            {t('claims.savedTitle')}
           </h2>
           <p className="mt-2 text-sm leading-6 text-[#718075]">
-            Votre pré-déclaration a bien été enregistrée pour le contrat{' '}
-            <strong>{policyNumber}</strong>.
+            {t('claims.savedBody')} <strong>{policyNumber}</strong>.
           </p>
         </div>
 
         <div className="border border-[#DCE4DC] bg-[#F4F6F2] p-4">
           <p className="text-xs font-semibold uppercase text-[#718075]">
-            Référence de votre demande
+            {t('claims.ref')}
           </p>
           <p className="mt-2 break-all font-bold text-[#174B2D]">{reference}</p>
         </div>
 
-        {/* Email notification status */}
         <div className="border border-[#DCE4DC] bg-white p-4">
           <p className="text-sm font-semibold text-[#174B2D]">
-            Notification à l'agence par e-mail
+            {t('claims.agencyNotif')}
           </p>
-
           {notificationStatus === 'sending' && (
-            <p className="mt-2 text-sm text-[#718075]">
-              Envoi de la notification en cours...
-            </p>
+            <p className="mt-2 text-sm text-[#718075]">{t('common.sending')}</p>
           )}
-
           {notificationStatus === 'sent' && (
             <p className="mt-2 flex items-center gap-1.5 text-sm text-[#176B3A]">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                Notification transmise avec succès à l'agence{' '}
-                {selectedPolicy?.agency_name || 'concernée'}.
+                {t('claims.agencyNotifSent')} —{' '}
+                {selectedPolicy?.agency_name || ''}
               </span>
             </p>
           )}
-
           {notificationStatus === 'failed' && (
-            <p className="mt-2 text-sm text-red-700">
-              Votre pré-déclaration est enregistrée, mais la notification par
-              e-mail n'a pas pu être envoyée. Votre demande reste sauvegardée.
+            <p className="mt-2 text-sm text-amber-800">
+              {t('claims.agencyNotifPending')}
             </p>
           )}
         </div>
 
-        {/* Expected documents checklist + upload */}
         <div className="border border-[#DCE4DC] p-5">
           <PreDeclarationDocChecklist
             declarationId={reference}
@@ -224,47 +201,39 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
           />
         </div>
 
-        {/* Mandatory 6 working days warning (GAM V1 p.8) */}
-        <div className="border-l-4 border-red-600 bg-red-50 p-4">
+        <div className="border-s-4 border-red-600 bg-red-50 p-4">
           <p className="font-bold text-red-800">
-            Important : démarche obligatoire
+            {t('claims.mandatoryWarningTitle')}
           </p>
           <p className="mt-2 text-sm leading-6 text-red-800">
-            Nous vous informons que vous disposez de{' '}
-            <strong>6 jours ouvrables</strong> pour vous déplacer vers une
-            agence GAM la plus proche pour déclarer officiellement votre
-            sinistre.
+            {t('claims.sixDaysReminder')}
           </p>
         </div>
 
-        {/* Two GAM V1 post-submission action buttons */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Link
             href="/dashboard/agencies"
             className="inline-flex min-h-[46px] items-center justify-center gap-2 bg-[#176B3A] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#174B2D]"
           >
             <MapPin className="h-4 w-4" aria-hidden="true" />
-            <span>Agence la plus proche</span>
+            <span>{t('claims.nearestAgencyBtn')}</span>
           </Link>
           <Link
             href="/dashboard/agencies#assistance"
             className="inline-flex min-h-[46px] items-center justify-center gap-2 border border-[#176B3A] bg-white px-5 py-3 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
-            <span>Appeler l'assistance routière</span>
+            <span>{t('claims.roadsideBtn')}</span>
           </Link>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#E5EBE5] pt-4 text-xs text-[#718075]">
-          <span>
-            Cette pré-déclaration ne constitue pas une déclaration officielle de
-            sinistre.
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5EBE5] pt-4 text-xs text-[#718075]">
+          <span>{t('claims.notOfficialNotice')}</span>
           <Link
             href="/dashboard/claims"
             className="font-semibold text-[#176B3A] underline"
           >
-            Voir mes sinistres →
+            {t('nav.backClaims')} →
           </Link>
         </div>
       </section>
@@ -278,39 +247,38 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
     >
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
-          Informations de l'assuré
+          {t('claims.insuredInfo')}
         </h2>
-
         <div className="mt-4">
           <label className="mb-2 block text-sm font-semibold text-[#435449]">
-            Nom et prénom
+            {t('claims.fullName')}
           </label>
           <input
             value={fullName}
             readOnly
-            className="w-full border border-[#DCE4DC] bg-[#F4F6F2] px-4 py-3 text-sm text-[#718075]"
+            className="min-h-[44px] w-full border border-[#DCE4DC] bg-[#F4F6F2] px-4 py-3 text-sm text-[#718075]"
           />
         </div>
       </section>
 
       <section>
-        <h2 className="text-lg font-bold text-[#174B2D]">Contrat concerné</h2>
-
+        <h2 className="text-lg font-bold text-[#174B2D]">
+          {t('claims.policyConcerned')}
+        </h2>
         <div className="mt-4">
           <label className="mb-2 block text-sm font-semibold text-[#435449]">
-            Numéro de police
+            {t('dash.policyNumber')}
           </label>
-
           <select
             value={policyNumber}
             onChange={(e) => setPolicyNumber(e.target.value)}
             required
-            className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
+            className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
           >
             {policies.map((policy) => (
               <option key={policy.policy_number} value={policy.policy_number}>
-                {policy.policy_number}
-                {policy.contract_type ? ` — ${policy.contract_type}` : ''}
+                {policy.policy_number} —{' '}
+                {translateContractType(policy.contract_type, locale)}
               </option>
             ))}
           </select>
@@ -318,11 +286,17 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
 
         {selectedPolicy && (
           <div className="mt-3 space-y-1 text-sm text-[#718075]">
-            <p>Type de contrat : {selectedPolicy.contract_type || 'Non renseigné'}</p>
-            <p>Agence : {selectedPolicy.agency_name || 'Non renseignée'}</p>
             <p>
-              Immatriculation :{' '}
-              {selectedPolicy.vehicle_registration || 'Non renseignée'}
+              {t('dash.contractType')} :{' '}
+              {translateContractType(selectedPolicy.contract_type, locale)}
+            </p>
+            <p>
+              {t('dash.agency')} :{' '}
+              {selectedPolicy.agency_name || t('common.notProvidedF')}
+            </p>
+            <p>
+              {t('claims.plate')} :{' '}
+              {selectedPolicy.vehicle_registration || t('common.notProvidedF')}
             </p>
           </div>
         )}
@@ -330,15 +304,13 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
 
       <section>
         <h2 className="text-lg font-bold text-[#174B2D]">
-          Informations sur l'incident
+          {t('claims.incidentInfo')}
         </h2>
-
         <div className="mt-4 space-y-5">
           <div>
             <label className="mb-2 block text-sm font-semibold text-[#435449]">
-              Date de l'incident
+              {t('claims.incidentDate')}
             </label>
-
             <input
               type="date"
               value={incidentDate}
@@ -347,78 +319,69 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
               max={maximumDate}
               required
               disabled={!isDateRangeValid}
-              className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A] disabled:bg-[#F4F6F2]"
+              className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A] disabled:bg-[#F4F6F2]"
             />
-
             {!isDateRangeValid && (
               <p className="mt-2 text-sm text-red-600">
-                Les dates de validité de ce contrat ne permettent pas de
-                sélectionner une date d'incident.
+                {t('claims.errDateRange')}
               </p>
             )}
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label className="block text-sm font-semibold text-[#435449]">
-                Lieu de l'incident
+                {t('claims.location')}
               </label>
               <button
                 type="button"
                 onClick={detectGpsLocation}
                 disabled={locating}
-                className="inline-flex items-center gap-1.5 border border-[#D5DED6] bg-[#F8FAF7] px-3 py-1.5 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EDF5EC]"
+                className="inline-flex min-h-[34px] items-center gap-1.5 border border-[#D5DED6] bg-[#F8FAF7] px-3 py-1.5 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EDF5EC]"
               >
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {locating ? 'Localisation...' : 'Utiliser ma position GPS'}
-                </span>
+                <span>{locating ? t('claims.locating') : t('claims.useGps')}</span>
               </button>
             </div>
-
             <input
               type="text"
               value={incidentLocation}
               onChange={(e) => setIncidentLocation(e.target.value)}
               maxLength={500}
               required
-              placeholder="Indiquez la ville, l'adresse ou utilisez le GPS..."
-              className="w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
+              placeholder={t('claims.locationPlaceholder')}
+              className="min-h-[44px] w-full border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
             />
           </div>
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-[#435449]">
-              Commentaires complémentaires
+              {t('claims.commentsLabel')}
             </label>
-
             <textarea
               value={comments}
               onChange={(e) => setComments(e.target.value)}
               maxLength={5000}
               rows={5}
-              placeholder="Décrivez brièvement les circonstances de l'incident..."
+              placeholder={t('claims.commentsPlaceholder')}
               className="w-full resize-y border border-[#DCE4DC] bg-white px-4 py-3 text-sm outline-none focus:border-[#176B3A]"
             />
           </div>
         </div>
       </section>
 
-      <div className="border-l-4 border-amber-500 bg-amber-50 p-4">
+      <div className="border-s-4 border-amber-500 bg-amber-50 p-4">
         <p className="font-bold text-amber-900">
-          Important : démarche obligatoire
+          {t('claims.mandatoryWarningTitle')}
         </p>
         <p className="mt-2 text-sm leading-6 text-amber-800">
-          Après l'envoi de votre pré-déclaration, vous pourrez déposer les
-          pièces justificatives attendues en ligne, puis vous devrez vous
-          présenter à l'agence GAM la plus proche dans un délai de six jours
-          ouvrables afin de procéder à la déclaration officielle.
+          {t('claims.mandatoryWarningBody')}
         </p>
       </div>
 
       {error && (
         <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          Une erreur est survenue : {error}
+          {error}
         </div>
       )}
 
@@ -426,9 +389,9 @@ export default function PreDeclarationForm({ fullName, policies }: Props) {
         <button
           type="submit"
           disabled={loading || !policyNumber}
-          className="w-full bg-[#176B3A] px-5 py-3 font-semibold text-white transition hover:bg-[#174B2D] disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-[46px] w-full bg-[#176B3A] px-5 py-3 font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
         >
-          {loading ? 'Envoi en cours...' : 'Envoyer ma pré-déclaration'}
+          {loading ? t('common.sending') : t('claims.submitPreDecl')}
         </button>
       </div>
     </form>

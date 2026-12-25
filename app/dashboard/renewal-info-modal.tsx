@@ -19,11 +19,14 @@ export default function RenewalInfoModal({
   agencyName,
 }: RenewalInfoModalProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
+
+  const dateLocale =
+    locale === 'ar' ? 'ar-DZ' : locale === 'en' ? 'en-GB' : 'fr-FR'
 
   const formattedExpiryDate = expiryDate
-    ? new Date(`${expiryDate}T12:00:00`).toLocaleDateString('fr-FR')
-    : 'Non renseignée'
+    ? new Date(`${expiryDate}T12:00:00`).toLocaleDateString(dateLocale)
+    : t('common.notProvidedF')
 
   return (
     <>
@@ -51,13 +54,13 @@ export default function RenewalInfoModal({
             <div className="flex items-start justify-between gap-4 border-b border-[#E5EBE5] pb-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  GAM Assurance · Renouvellement
+                  {t('renewal.tag')}
                 </p>
                 <h2
                   id="renewal-modal-title"
                   className="mt-1 text-xl font-bold text-[#174B2D]"
                 >
-                  Renouveler votre contrat
+                  {t('renewal.title')}
                 </h2>
               </div>
 
@@ -73,32 +76,28 @@ export default function RenewalInfoModal({
 
             <div className="mt-5 space-y-3 border border-[#E5EBE5] bg-[#F4F6F2] p-4 text-sm">
               <div className="flex justify-between gap-4">
-                <span className="text-[#718075]">Numéro de police</span>
+                <span className="text-[#718075]">{t('dash.policyNumber')}</span>
                 <span className="font-semibold text-[#174B2D]">{policyNumber}</span>
               </div>
 
               <div className="flex justify-between gap-4">
-                <span className="text-[#718075]">Date d'expiration</span>
+                <span className="text-[#718075]">{t('dash.expiryDate')}</span>
                 <span className="font-semibold text-[#174B2D]">
                   {formattedExpiryDate}
                 </span>
               </div>
 
               <div className="flex justify-between gap-4">
-                <span className="text-[#718075]">Agence de suivi</span>
+                <span className="text-[#718075]">{t('renewal.agency')}</span>
                 <span className="font-semibold text-[#174B2D]">
-                  {agencyName || 'Agence non renseignée'}
+                  {agencyName || t('common.notProvidedF')}
                 </span>
               </div>
             </div>
 
-            <div className="mt-5 border-l-4 border-[#E7C85B] bg-[#FBF7E7] p-4">
+            <div className="mt-5 border-s-4 border-[#E7C85B] bg-[#FBF7E7] p-4">
               <p className="text-sm leading-6 text-[#65551D]">
-                Bonjour, votre contrat arrive à expiration le{' '}
-                <strong>{formattedExpiryDate}</strong>. Si vous souhaitez
-                modifier vos garanties, cliquez sur <strong>Nouveau devis</strong>.
-                Si vous souhaitez garder le même contrat, cliquez sur{' '}
-                <strong>Mon agence</strong> pour localiser votre agence GAM.
+                {t('renewal.body').replace('{date}', formattedExpiryDate)}
               </p>
             </div>
 

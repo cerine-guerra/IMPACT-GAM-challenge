@@ -34,14 +34,11 @@ export default function AddPolicyModal() {
     setLoading(false)
 
     if (rpcError || data !== true) {
-      setError(
-        rpcError?.message ||
-          'Impossible de vérifier ce contrat. Vérifiez le numéro de police et le nom du souscripteur.'
-      )
+      setError(rpcError?.message || t('reg.errPolicyVerify'))
       return
     }
 
-    setSuccess('Contrat vérifié et ajouté à votre espace personnel.')
+    setSuccess(t('addPolicy.success'))
     setPolicyNumber('')
     setClientName('')
     router.refresh()
@@ -77,13 +74,13 @@ export default function AddPolicyModal() {
             <div className="flex items-start justify-between gap-4 border-b border-[#E5EBE5] pb-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                  Mes autres contrats GAM
+                  {t('addPolicy.tag')}
                 </p>
                 <h2
                   id="add-policy-title"
                   className="mt-1 text-xl font-bold text-[#174B2D]"
                 >
-                  Associer un contrat
+                  {t('addPolicy.title')}
                 </h2>
               </div>
               <button
@@ -97,9 +94,7 @@ export default function AddPolicyModal() {
             </div>
 
             <p className="mt-4 text-xs leading-5 text-[#718075]">
-              Saisissez le numéro de police et le nom complet de l’assuré tels
-              qu’ils apparaissent sur le contrat. Un contrat déjà lié à un autre
-              compte ne peut pas être réassocié.
+              {t('addPolicy.desc')}
             </p>
 
             {error && (
@@ -118,29 +113,28 @@ export default function AddPolicyModal() {
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-[#26392D]">
-                  Numéro de police *
+                  {t('reg.policyNumber')} *
                 </label>
                 <input
                   type="text"
                   value={policyNumber}
                   onChange={(e) => setPolicyNumber(e.target.value)}
-                  placeholder="Ex. POL-2026-000018"
+                  placeholder="POL-2026-000018"
                   required
-                  className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#176B3A]"
+                  className="mt-1.5 min-h-[44px] w-full border border-[#D5DED6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#176B3A]"
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-[#26392D]">
-                  Nom complet de l’assuré *
+                  {t('reg.holderName')} *
                 </label>
                 <input
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Ex. Aya Benyahia"
                   required
-                  className="mt-1.5 w-full border border-[#D5DED6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#176B3A]"
+                  className="mt-1.5 min-h-[44px] w-full border border-[#D5DED6] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#176B3A]"
                 />
               </div>
 
@@ -148,16 +142,16 @@ export default function AddPolicyModal() {
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="flex-1 border border-[#D5DED6] bg-white px-4 py-2.5 text-sm font-semibold text-[#59685E] hover:bg-[#F4F6F2]"
+                  className="min-h-[44px] flex-1 border border-[#D5DED6] bg-white px-4 py-2.5 text-sm font-semibold text-[#59685E] hover:bg-[#F4F6F2]"
                 >
-                  Fermer
+                  {t('common.close')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-[#176B3A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
+                  className="min-h-[44px] flex-1 bg-[#176B3A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
                 >
-                  {loading ? 'Vérification...' : 'Vérifier et ajouter'}
+                  {loading ? t('login.verifying') : t('addPolicy.submit')}
                 </button>
               </div>
             </form>

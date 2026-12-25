@@ -147,7 +147,7 @@ export default function NotificationBell() {
                         className="inline-flex items-center gap-1 font-semibold text-[#176B3A] hover:underline"
                       >
                         <span>{t('nav.open')}</span>
-                        <ArrowRight className="h-3 w-3" />
+                        <ArrowRight className="h-3 w-3 rtl:rotate-180" />
                       </Link>
                     )}
                   </div>

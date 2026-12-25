@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { Bot, Lock, Send, X } from 'lucide-react'
 import { useLanguage } from '@/lib/i18n'
+import type { Locale } from '@/lib/translations'
 
 type ChatMessage = {
   id: string
@@ -14,7 +15,7 @@ type ChatMessage = {
   escalationSuggested?: boolean
 }
 
-const SUGGESTED_QUESTIONS: Record<'fr' | 'en' | 'ar', string[]> = {
+const SUGGESTED_QUESTIONS: Record<Locale, string[]> = {
   fr: [
     'Quelles sont les étapes pour déclarer un sinistre ?',
     'Quelles pièces justificatives sont attendues ?',
@@ -22,16 +23,16 @@ const SUGGESTED_QUESTIONS: Record<'fr' | 'en' | 'ar', string[]> = {
     'Quel est le rôle de l’IA dans Impact GAM ?',
   ],
   en: [
-    'Quelles sont les étapes pour déclarer un sinistre ?',
-    'Quelles pièces justificatives sont attendues ?',
-    'Comment fonctionne le renouvellement à 10 jours ?',
-    'Quel est le rôle de l’IA dans Impact GAM ?',
+    'What are the steps to declare a claim?',
+    'Which supporting documents are expected?',
+    'How does the 10-day policy renewal work?',
+    'What is the role of AI in Impact GAM?',
   ],
   ar: [
-    'Quelles sont les étapes pour déclarer un sinistre ?',
-    'Quelles pièces justificatives sont attendues ?',
-    'Comment fonctionne le renouvellement à 10 jours ?',
-    'Quel est le rôle de l’IA dans Impact GAM ?',
+    'ما هي خطوات التصريح بحادث؟',
+    'ما هي الوثائق المطلوبة للتصريح المسبق؟',
+    'كيف يعمل تجديد العقد قبل 10 أيام؟',
+    'ما هو دور الذكاء الاصطناعي في Impact GAM؟',
   ],
 }
 
@@ -40,14 +41,17 @@ export default function AssistantGamWidget() {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: 'Bonjour, je suis l’Assistant GAM. Posez-moi vos questions sur les procédures GAM (sinistres, pièces attendues, renouvellement, devis, agences, carnet véhicule). Vos identifiants personnels sont automatiquement masqués avant traitement (lois 18-07 et 25-11).',
-      sources: ['Passerelle IA privée — Base documentaire GAM'],
-    },
-  ])
+  // User-initiated conversation history (preserved across language switches!)
+  const [history, setHistory] = useState<ChatMessage[]>([])
+
+  const welcomeMsg: ChatMessage = {
+    id: 'welcome',
+    role: 'assistant',
+    text: t('ai.welcome'),
+    sources: [t('ai.welcomeSource')],
+  }
+
+  const messages = [welcomeMsg, ...history]
 
   async function askQuestion(questionText: string) {
     const trimmed = questionText.trim()
@@ -59,7 +63,7 @@ export default function AssistantGamWidget() {
       text: trimmed,
     }
 
-    setMessages((prev) => [...prev, userMsg])
+    setHistory((prev) => [...prev, userMsg])
     setInput('')
     setLoading(true)
 
@@ -67,22 +71,22 @@ export default function AssistantGamWidget() {
       const response = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed }),
+        body: JSON.stringify({ question: trimmed, locale }),
       })
 
       const data = await response.json()
 
       if (!response.ok) {
-        setMessages((prev) => [
+        setHistory((prev) => [
           ...prev,
           {
             id: `e-${Date.now()}`,
             role: 'assistant',
-            text: data.error || 'Assistant momentanément indisponible.',
+            text: data.error || t('common.loading'),
           },
         ])
       } else {
-        setMessages((prev) => [
+        setHistory((prev) => [
           ...prev,
           {
             id: `a-${Date.now()}`,
@@ -96,12 +100,17 @@ export default function AssistantGamWidget() {
         ])
       }
     } catch {
-      setMessages((prev) => [
+      setHistory((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}`,
           role: 'assistant',
-          text: 'Impossible de joindre l’assistant pour le moment.',
+          text:
+            locale === 'ar'
+              ? 'تعذر الاتصال بالمساعد حالياً.'
+              : locale === 'en'
+                ? 'Unable to reach the assistant right now.'
+                : 'Impossible de joindre l’assistant pour le moment.',
         },
       ])
     } finally {
@@ -140,7 +149,7 @@ export default function AssistantGamWidget() {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label={t('dash.close')}
+              aria-label={t('common.close')}
               className="p-1.5 text-white/80 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -163,8 +172,11 @@ export default function AssistantGamWidget() {
                   <p className="mt-2 flex items-center gap-1.5 border-t border-[#E5EBE5] pt-1.5 text-[11px] font-medium text-[#80691C]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Confidentialité : {msg.redactionsCount} donnée(s)
-                      sensible(s) masquée(s) ({msg.detectedTypes?.join(', ')}).
+                      {t('ai.privacyMask').replace(
+                        '{n}',
+                        String(msg.redactionsCount)
+                      )}{' '}
+                      ({msg.detectedTypes?.join(', ')})
                     </span>
                   </p>
                 ) : null}
@@ -172,7 +184,7 @@ export default function AssistantGamWidget() {
                 {msg.sources && msg.sources.length > 0 && (
                   <div className="mt-2 border-t border-[#E5EBE5] pt-1.5 text-[11px] text-[#718075]">
                     <span className="font-semibold text-[#174B2D]">
-                      Sources :{' '}
+                      {t('ai.sources')} :{' '}
                     </span>
                     {msg.sources.join(' · ')}
                   </div>
@@ -180,20 +192,18 @@ export default function AssistantGamWidget() {
               </div>
             ))}
 
-            {messages.length <= 1 && (
+            {history.length === 0 && (
               <div className="space-y-1.5 pt-2">
-                {(SUGGESTED_QUESTIONS[locale] || SUGGESTED_QUESTIONS.fr).map(
-                  (q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => askQuestion(q)}
-                      className="block w-full border border-[#D5DED6] bg-white px-3 py-2 text-start text-xs text-[#174B2D] transition hover:bg-[#EDF5EC]"
-                    >
-                      {q}
-                    </button>
-                  )
-                )}
+                {SUGGESTED_QUESTIONS[locale].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => askQuestion(q)}
+                    className="block w-full border border-[#D5DED6] bg-white px-3 py-2 text-start text-xs text-[#174B2D] transition hover:bg-[#EDF5EC]"
+                  >
+                    {q}
+                  </button>
+                ))}
               </div>
             )}
           </div>

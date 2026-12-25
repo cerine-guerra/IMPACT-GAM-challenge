@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation'
 import { CheckCircle2, ExternalLink, Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useLanguage } from '@/lib/i18n'
+import { getDateLocale } from '@/lib/translations'
 import {
-  DOCUMENT_STATUS_META,
+  getDocumentStatusMeta,
   getExpectedDocumentsForContractType,
   matchUploadedDocumentToExpected,
+  translateContractType,
   type DocumentStatus,
 } from '@/lib/gam-data'
 
@@ -48,7 +50,7 @@ export default function PreDeclarationDocChecklist({
   initialDocuments,
 }: Props) {
   const router = useRouter()
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const [documents, setDocuments] =
     useState<UploadedPreDeclarationDoc[]>(initialDocuments)
   const [uploadingKey, setUploadingKey] = useState<string | null>(null)
@@ -56,7 +58,9 @@ export default function PreDeclarationDocChecklist({
   const [success, setSuccess] = useState('')
   const [customType, setCustomType] = useState('')
 
-  const expectedItems = getExpectedDocumentsForContractType(contractType)
+  const statusMeta = getDocumentStatusMeta(locale)
+  const expectedItems = getExpectedDocumentsForContractType(contractType, locale)
+  const dateLocale = getDateLocale(locale)
 
   const requiredCount = expectedItems.filter((item) => item.required).length
   const providedRequiredCount = expectedItems.filter(
@@ -64,7 +68,6 @@ export default function PreDeclarationDocChecklist({
       item.required && matchUploadedDocumentToExpected(item, documents) !== null
   ).length
 
-  // Extra uploaded documents not matched to a standard expected item
   const matchedIds = new Set(
     expectedItems
       .map((item) => matchUploadedDocumentToExpected(item, documents)?.document_id)
@@ -85,12 +88,12 @@ export default function PreDeclarationDocChecklist({
     if (!file) return
 
     if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      setError('Format non autorisé. Utilisez PDF, JPG, PNG ou WEBP.')
+      setError(t('claims.errMime'))
       return
     }
 
     if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
-      setError('La taille du fichier ne doit pas dépasser 10 Mo.')
+      setError(t('claims.errSize'))
       return
     }
 
@@ -105,7 +108,7 @@ export default function PreDeclarationDocChecklist({
       } = await supabase.auth.getUser()
 
       if (userError || !user) {
-        throw new Error('Votre session a expiré. Veuillez vous reconnecter.')
+        throw new Error(t('reg.errSession'))
       }
 
       const safeFileName =
@@ -142,14 +145,10 @@ export default function PreDeclarationDocChecklist({
       )
 
       if (regError || !documentId) {
-        // Cleanup orphan file if DB registration fails
         await supabase.storage
           .from('pre-declaration-documents')
           .remove([storagePath])
-        throw new Error(
-          regError?.message ||
-            'Le téléversement n’a pas pu être enregistré. Veuillez réessayer.'
-        )
+        throw new Error(regError?.message || t('claims.errMime'))
       }
 
       const { data: signed } = await supabase.storage
@@ -173,16 +172,12 @@ export default function PreDeclarationDocChecklist({
         ...prev,
       ])
 
-      setSuccess(`Pièce « ${docTypeLabel} » déposée avec succès (statut : En attente).`)
+      setSuccess(`${docTypeLabel} (${statusMeta.pending.label})`)
       setCustomType('')
       router.refresh()
     } catch (err) {
       console.error('Pre-declaration upload error:', err)
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Erreur lors du dépôt du fichier.'
-      )
+      setError(err instanceof Error ? err.message : t('claims.errMime'))
     } finally {
       setUploadingKey(null)
     }
@@ -193,14 +188,12 @@ export default function PreDeclarationDocChecklist({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-            Pièces attendues — {contractType || 'Contrat GAM'} ({policyNumber})
+            {t('claims.expectedDocs')} —{' '}
+            {translateContractType(contractType, locale)} ({policyNumber})
           </h4>
           <p className="mt-1 text-xs text-[#718075]">
-            {providedRequiredCount} / {requiredCount} pièce
-            {requiredCount > 1 ? 's' : ''} obligatoire
-            {requiredCount > 1 ? 's' : ''} déposée
-            {providedRequiredCount > 1 ? 's' : ''} · {documents.length} fichier
-            {documents.length > 1 ? 's' : ''} au total
+            {providedRequiredCount} / {requiredCount} ({t('common.required')}) ·{' '}
+            {documents.length}
           </p>
         </div>
 
@@ -212,28 +205,29 @@ export default function PreDeclarationDocChecklist({
           }`}
         >
           {providedRequiredCount >= requiredCount
-            ? 'Dossier complet (pièces déposées)'
-            : 'Pièces manquantes'}
+            ? t('claims.complete')
+            : t('claims.missing')}
         </span>
       </div>
 
-      {/* Progress bar */}
       <div className="h-2 w-full bg-[#E8EFE7]">
         <div
           className="h-2 bg-[#176B3A] transition-all"
           style={{
             width: `${
               requiredCount > 0
-                ? Math.min(100, Math.round((providedRequiredCount / requiredCount) * 100))
+                ? Math.min(
+                    100,
+                    Math.round((providedRequiredCount / requiredCount) * 100)
+                  )
                 : 0
             }%`,
           }}
         />
       </div>
 
-      <div className="border-l-4 border-[#E7C85B] bg-[#FBF7E7] px-3 py-2 text-xs text-[#65551D]">
-        Liste indicative configurable du prototype (en attente de confirmation
-        officielle GAM par branche). Formats acceptés : PDF, JPG, PNG, WEBP (10 Mo max).
+      <div className="border-s-4 border-[#E7C85B] bg-[#FBF7E7] px-3 py-2 text-xs text-[#65551D]">
+        {t('claims.demoChecklistNote')}
       </div>
 
       {error && (
@@ -249,16 +243,15 @@ export default function PreDeclarationDocChecklist({
         </div>
       )}
 
-      {/* Expected documents checklist */}
       <div className="space-y-3">
         {expectedItems.map((item) => {
           const matched = matchUploadedDocumentToExpected(item, documents)
           const statusKey: DocumentStatus = matched
-            ? ((matched.status as DocumentStatus) in DOCUMENT_STATUS_META
-                ? (matched.status as DocumentStatus)
-                : 'pending')
+            ? (matched.status as DocumentStatus) in statusMeta
+              ? (matched.status as DocumentStatus)
+              : 'pending'
             : 'missing'
-          const meta = DOCUMENT_STATUS_META[statusKey]
+          const meta = statusMeta[statusKey]
           const isUploading = uploadingKey === item.key
 
           return (
@@ -273,7 +266,9 @@ export default function PreDeclarationDocChecklist({
                       {item.label}
                     </p>
                     <span className="border border-[#DCE4DC] bg-white px-2 py-0.5 text-[11px] font-medium text-[#59685E]">
-                      {item.required ? 'Obligatoire' : 'Facultatif'}
+                      {item.required
+                        ? t('common.required')
+                        : t('common.optionalBadge')}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#718075]">
@@ -295,13 +290,15 @@ export default function PreDeclarationDocChecklist({
                       {matched.file_name}
                     </p>
                     <p className="text-[#89958C]">
-                      Déposé le{' '}
-                      {new Date(matched.created_at).toLocaleDateString('fr-FR')}{' '}
-                      · {(matched.file_size_bytes / 1024).toFixed(0)} Ko
+                      {t('claims.uploadedOn')}{' '}
+                      {new Date(matched.created_at).toLocaleDateString(
+                        dateLocale
+                      )}{' '}
+                      · {(matched.file_size_bytes / 1024).toFixed(0)} KB
                     </p>
                     {matched.reviewer_note && (
                       <p className="mt-1 font-medium text-[#80691C]">
-                        Note GAM : {matched.reviewer_note}
+                        {t('claims.gamNote')} : {matched.reviewer_note}
                       </p>
                     )}
                   </div>
@@ -366,19 +363,18 @@ export default function PreDeclarationDocChecklist({
         })}
       </div>
 
-      {/* Extra uploaded documents (e.g. legacy free-text docs) */}
       {extraDocuments.length > 0 && (
         <div className="border-t border-[#E5EBE5] pt-3">
           <p className="mb-2 text-xs font-semibold text-[#59685E]">
-            Autres pièces déposées
+            {t('claims.otherDocs')}
           </p>
           <div className="space-y-2">
             {extraDocuments.map((doc) => {
               const statusKey: DocumentStatus =
-                (doc.status as DocumentStatus) in DOCUMENT_STATUS_META
+                (doc.status as DocumentStatus) in statusMeta
                   ? (doc.status as DocumentStatus)
                   : 'pending'
-              const meta = DOCUMENT_STATUS_META[statusKey]
+              const meta = statusMeta[statusKey]
 
               return (
                 <div
@@ -390,12 +386,14 @@ export default function PreDeclarationDocChecklist({
                       {doc.document_type} — {doc.file_name}
                     </p>
                     <p className="text-[#89958C]">
-                      Ajouté le{' '}
-                      {new Date(doc.created_at).toLocaleDateString('fr-FR')}
+                      {t('claims.uploadedOn')}{' '}
+                      {new Date(doc.created_at).toLocaleDateString(dateLocale)}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`border px-2 py-0.5 font-semibold ${meta.badgeClass}`}>
+                    <span
+                      className={`border px-2 py-0.5 font-semibold ${meta.badgeClass}`}
+                    >
                       {meta.label}
                     </span>
                     {doc.download_url && (
@@ -403,9 +401,10 @@ export default function PreDeclarationDocChecklist({
                         href={doc.download_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-semibold text-[#176B3A] underline"
+                        className="inline-flex items-center gap-1 font-semibold text-[#176B3A] underline"
                       >
-                        Consulter ↗
+                        <span>{t('claims.viewDoc')}</span>
+                        <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
@@ -416,10 +415,9 @@ export default function PreDeclarationDocChecklist({
         </div>
       )}
 
-      {/* Optional custom complementary document */}
       <div className="border-t border-[#E5EBE5] pt-3">
         <p className="text-xs font-semibold text-[#435449]">
-          Ajouter une autre pièce complémentaire
+          {t('claims.addCustomDoc')}
         </p>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <input
@@ -427,15 +425,15 @@ export default function PreDeclarationDocChecklist({
             value={customType}
             onChange={(e) => setCustomType(e.target.value)}
             maxLength={80}
-            placeholder="Ex. Procès-verbal, devis garage..."
-            className="flex-1 border border-[#DCE4DC] bg-white px-3 py-2 text-xs outline-none focus:border-[#176B3A]"
+            placeholder={t('claims.customPlaceholder')}
+            className="min-h-[38px] flex-1 border border-[#DCE4DC] bg-white px-3 py-2 text-xs outline-none focus:border-[#176B3A]"
           />
           <label
-            className={`inline-flex cursor-pointer items-center justify-center border border-[#176B3A] px-3 py-2 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED] ${
+            className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center border border-[#176B3A] px-3 py-2 text-xs font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED] ${
               !customType.trim() ? 'pointer-events-none opacity-40' : ''
             }`}
           >
-            {uploadingKey === 'custom' ? 'Envoi...' : 'Choisir un fichier'}
+            {uploadingKey === 'custom' ? '...' : t('claims.chooseFile')}
             <input
               type="file"
               className="hidden"

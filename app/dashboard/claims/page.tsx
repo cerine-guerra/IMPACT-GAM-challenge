@@ -1,12 +1,11 @@
-/* eslint-disable react/no-unescaped-entities */
-
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
-import { CheckCircle2, Plus } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Plus } from 'lucide-react'
 import { getServerLocale } from '@/lib/i18n-server'
-import { tKey } from '@/lib/translations'
+import { getDateLocale, tKey, type Locale } from '@/lib/translations'
+import { translateContractType } from '@/lib/gam-data'
 import PortalHeader from '@/components/portal-header'
 import PreDeclarationDocChecklist, {
   type UploadedPreDeclarationDoc,
@@ -47,14 +46,182 @@ type PreDeclaration = {
   documents_error: boolean
 }
 
+const UI: Record<
+  Locale,
+  {
+    activeClaimsTitle: (n: number) => string
+    activeClaimsHint: string
+    loadClaimsErr: string
+    retryLater: string
+    noActiveClaimsTitle: string
+    noActiveClaimsDesc: string
+    fileNumber: string
+    policyNumber: string
+    incidentDate: string
+    registration: string
+    agency: string
+    notProvided: string
+    nextStep: string
+    noNextStep: string
+    statusHistory: (n: number) => string
+    viewFullFile: string
+    preDeclTag: string
+    preDeclTitle: (n: number) => string
+    preDeclSub: string
+    loadPreDeclErr: string
+    noPreDeclTitle: string
+    noPreDeclDesc: string
+    reference: string
+    preDeclBadge: string
+    gamPolicy: string
+    branch: string
+    location: string
+    submittedOn: string
+    comment: string
+    agencyNotif: string
+    sentOn: (d: string) => string
+    pendingNotif: string
+    sixDaysReminder: string
+    loadDocsErr: string
+    footer: string
+  }
+> = {
+  fr: {
+    activeClaimsTitle: (n) => `Sinistres en cours (${n})`,
+    activeClaimsHint:
+      'Les dossiers clôturés sont automatiquement masqués de cette liste active.',
+    loadClaimsErr: 'Impossible de charger vos sinistres.',
+    retryLater: 'Veuillez réessayer ultérieurement.',
+    noActiveClaimsTitle: 'Aucun sinistre en cours',
+    noActiveClaimsDesc:
+      'Vous n’avez actuellement aucun dossier de sinistre actif associé à vos contrats.',
+    fileNumber: 'Numéro de dossier',
+    policyNumber: 'Numéro de police',
+    incidentDate: 'Date de survenance',
+    registration: 'Immatriculation',
+    agency: 'Agence',
+    notProvided: 'Non renseignée',
+    nextStep: 'Prochaine étape',
+    noNextStep: 'Aucune information communiquée.',
+    statusHistory: (n) => `Historique des statuts (${n})`,
+    viewFullFile: 'Consulter le dossier complet',
+    preDeclTag: 'Pré-déclarations & Suivi documentaire',
+    preDeclTitle: (n) => `Mes pré-déclarations (${n})`,
+    preDeclSub:
+      'Consultez pour chaque pré-déclaration les pièces attendues, leur statut de vérification et déposez les justificatifs manquants.',
+    loadPreDeclErr: 'Impossible de charger vos pré-déclarations.',
+    noPreDeclTitle: 'Aucune pré-déclaration enregistrée',
+    noPreDeclDesc:
+      'Vos prochaines pré-déclarations apparaîtront ici avec le suivi des pièces attendues.',
+    reference: 'Référence',
+    preDeclBadge: 'Pré-déclaration',
+    gamPolicy: 'Police GAM',
+    branch: 'Branche',
+    location: 'Lieu',
+    submittedOn: 'Enregistrée le',
+    comment: 'Commentaire',
+    agencyNotif: 'Notification agence',
+    sentOn: (d) => `Envoyée le ${d}`,
+    pendingNotif: 'En attente / non enregistrée',
+    sixDaysReminder:
+      'Rappel : vous disposez de 6 jours ouvrables pour vous présenter en agence GAM afin d’effectuer la déclaration officielle.',
+    loadDocsErr:
+      'Impossible de charger les pièces justificatives pour le moment.',
+    footer: 'Impact GAM · Espace client sécurisé',
+  },
+  en: {
+    activeClaimsTitle: (n) => `Active claims (${n})`,
+    activeClaimsHint:
+      'Closed claim files are automatically hidden from this active list.',
+    loadClaimsErr: 'Unable to load your claims.',
+    retryLater: 'Please try again later.',
+    noActiveClaimsTitle: 'No active claims',
+    noActiveClaimsDesc:
+      'You currently have no active claim files linked to your policies.',
+    fileNumber: 'Claim number',
+    policyNumber: 'Policy number',
+    incidentDate: 'Incident date',
+    registration: 'License plate',
+    agency: 'Agency',
+    notProvided: 'Not provided',
+    nextStep: 'Next step',
+    noNextStep: 'No information provided yet.',
+    statusHistory: (n) => `Status history (${n})`,
+    viewFullFile: 'View full claim file',
+    preDeclTag: 'Pre-declarations & Document tracking',
+    preDeclTitle: (n) => `My pre-declarations (${n})`,
+    preDeclSub:
+      'Review expected documents and their verification status for each pre-declaration, and upload any missing files.',
+    loadPreDeclErr: 'Unable to load your pre-declarations.',
+    noPreDeclTitle: 'No pre-declarations recorded',
+    noPreDeclDesc:
+      'Your upcoming pre-declarations will appear here along with expected document tracking.',
+    reference: 'Reference',
+    preDeclBadge: 'Pre-declaration',
+    gamPolicy: 'GAM Policy',
+    branch: 'Line of business',
+    location: 'Location',
+    submittedOn: 'Submitted on',
+    comment: 'Comments',
+    agencyNotif: 'Agency notification',
+    sentOn: (d) => `Sent on ${d}`,
+    pendingNotif: 'Pending / not recorded',
+    sixDaysReminder:
+      'Reminder: you have 6 working days to visit your GAM agency to complete the official claim declaration.',
+    loadDocsErr: 'Unable to load supporting documents at the moment.',
+    footer: 'Impact GAM · Secure customer portal',
+  },
+  ar: {
+    activeClaimsTitle: (n) => `الحوادث قيد المعالجة (${n})`,
+    activeClaimsHint: 'يتم إخفاء الملفات المغلقة تلقائياً من هذه القائمة النشطة.',
+    loadClaimsErr: 'تعذر تحميل ملفات الحوادث الخاصة بك.',
+    retryLater: 'يرجى المحاولة لاحقاً.',
+    noActiveClaimsTitle: 'لا توجد حوادث جارية',
+    noActiveClaimsDesc: 'لا يوجد لديك حالياً أي ملف حادث نشط مرتبط بعقودك.',
+    fileNumber: 'رقم الملف',
+    policyNumber: 'رقم العقد',
+    incidentDate: 'تاريخ وقوع الحادث',
+    registration: 'رقم التسجيل',
+    agency: 'الوكالة',
+    notProvided: 'غير محدد',
+    nextStep: 'الخطوة التالية',
+    noNextStep: 'لا توجد معلومات متاحة حالياً.',
+    statusHistory: (n) => `سجل الحالات (${n})`,
+    viewFullFile: 'عرض الملف الكامل',
+    preDeclTag: 'التصريحات المسبقة ومتابعة الوثائق',
+    preDeclTitle: (n) => `تصريحاتي المسبقة (${n})`,
+    preDeclSub:
+      'اطّلع لكل تصريح مسبق على الوثائق المطلوبة وحالة التحقق منها، وأرفق الوثائق الناقصة.',
+    loadPreDeclErr: 'تعذر تحميل التصريحات المسبقة.',
+    noPreDeclTitle: 'لا توجد تصريحات مسبقة مسجلة',
+    noPreDeclDesc:
+      'ستظهر تصريحاتك المسبقة القادمة هنا مع متابعة حالة الوثائق المطلوبة.',
+    reference: 'المرجع',
+    preDeclBadge: 'تصريح مسبق',
+    gamPolicy: 'عقد GAM',
+    branch: 'الفرع',
+    location: 'المكان',
+    submittedOn: 'تاريخ التسجيل',
+    comment: 'ملاحظات',
+    agencyNotif: 'إشعار الوكالة',
+    sentOn: (d) => `أُرسل بتاريخ ${d}`,
+    pendingNotif: 'قيد الانتظار / غير مسجل',
+    sixDaysReminder:
+      'تذكير: لديك مهلة 6 أيام عمل للتوجه إلى وكالة GAM لإتمام التصريح الرسمي بالحادث.',
+    loadDocsErr: 'تعذر تحميل الوثائق المرفقة في الوقت الحالي.',
+    footer: 'Impact GAM · فضاء الزبائن المؤمّن',
+  },
+}
+
 export default async function ClaimsPage() {
   await io()
 
   const supabase = await createClient()
   const locale = await getServerLocale()
   const t = (key: string) => tKey(locale, key)
+  const ui = UI[locale]
+  const dateLocale = getDateLocale(locale)
 
-  // 1. Verify authentication
   const {
     data: { user },
     error: authError,
@@ -64,7 +231,6 @@ export default async function ClaimsPage() {
     redirect('/login')
   }
 
-  // 2. Verify client profile
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('requested_account_type, client_verified_at')
@@ -80,7 +246,6 @@ export default async function ClaimsPage() {
     redirect('/dashboard')
   }
 
-  // 3. Verify legal acknowledgement
   const { data: acknowledgement } = await supabase
     .from('terms_acceptances')
     .select('id')
@@ -93,14 +258,12 @@ export default async function ClaimsPage() {
     redirect('/register?status=incomplete')
   }
 
-  // 4. Retrieve authenticated user's active claims
   const { data, error } = await supabase.rpc('get_my_claims')
   if (error) {
     console.error('Claims retrieval error:', error.message)
   }
   const claims = (data || []) as Claim[]
 
-  // 5. Retrieve authenticated user's pre-declarations
   const { data: preDeclarationData, error: preDeclarationError } =
     await supabase.rpc('get_my_pre_declarations')
 
@@ -116,7 +279,6 @@ export default async function ClaimsPage() {
     'documents' | 'documents_error'
   >[]
 
-  // 6. Retrieve documents + signed URLs for each pre-declaration
   const preDeclarations: PreDeclaration[] = await Promise.all(
     rawPreDeclarations.map(async (declaration) => {
       const { data: documentData, error: documentError } = await supabase.rpc(
@@ -156,7 +318,6 @@ export default async function ClaimsPage() {
       <PortalHeader accountType="client" activePath="claims" />
 
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-        {/* Page introduction */}
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
@@ -183,21 +344,15 @@ export default async function ClaimsPage() {
         <section className="mt-8">
           <div className="border-b border-[#DCE4DC] pb-3">
             <h2 className="text-xl font-bold text-[#174B2D]">
-              Sinistres en cours ({claims.length})
+              {ui.activeClaimsTitle(claims.length)}
             </h2>
-            <p className="mt-1 text-xs text-[#718075]">
-              Les dossiers clôturés sont automatiquement masqués de cette liste active.
-            </p>
+            <p className="mt-1 text-xs text-[#718075]">{ui.activeClaimsHint}</p>
           </div>
 
           {error ? (
             <div className="mt-5 border border-red-200 bg-white p-7">
-              <h3 className="font-bold text-red-700">
-                Impossible de charger vos sinistres.
-              </h3>
-              <p className="mt-2 text-sm text-[#718075]">
-                Veuillez réessayer ultérieurement.
-              </p>
+              <h3 className="font-bold text-red-700">{ui.loadClaimsErr}</h3>
+              <p className="mt-2 text-sm text-[#718075]">{ui.retryLater}</p>
             </div>
           ) : claims.length === 0 ? (
             <div className="mt-5 border border-[#DCE4DC] bg-white px-6 py-12 text-center">
@@ -205,11 +360,10 @@ export default async function ClaimsPage() {
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <h3 className="mt-4 text-base font-bold text-[#174B2D]">
-                Aucun sinistre en cours
+                {ui.noActiveClaimsTitle}
               </h3>
               <p className="mx-auto mt-1 max-w-md text-sm text-[#718075]">
-                Vous n'avez actuellement aucun dossier de sinistre actif associé
-                à vos contrats.
+                {ui.noActiveClaimsDesc}
               </p>
             </div>
           ) : (
@@ -222,7 +376,7 @@ export default async function ClaimsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
-                        Numéro de dossier
+                        {ui.fileNumber}
                       </p>
                       <Link
                         href={`/dashboard/claims/${claim.claim_id}`}
@@ -239,58 +393,61 @@ export default async function ClaimsPage() {
 
                   <div className="mt-5 space-y-2.5 border-t border-[#E5EBE5] pt-4 text-sm">
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Numéro de police</span>
+                      <span className="text-[#718075]">{ui.policyNumber}</span>
                       <span className="font-medium">{claim.policy_number}</span>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Date de survenance</span>
+                      <span className="text-[#718075]">{ui.incidentDate}</span>
                       <span className="font-medium">
-                        {claim.incident_date || 'Non renseignée'}
+                        {claim.incident_date
+                          ? new Date(
+                              `${claim.incident_date}T00:00:00`
+                            ).toLocaleDateString(dateLocale)
+                          : ui.notProvided}
                       </span>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Immatriculation</span>
+                      <span className="text-[#718075]">{ui.registration}</span>
                       <span className="font-medium">
-                        {claim.vehicle_registration || 'Non renseignée'}
+                        {claim.vehicle_registration || ui.notProvided}
                       </span>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#718075]">Agence</span>
+                      <span className="text-[#718075]">{ui.agency}</span>
                       <span className="font-medium">
-                        {claim.agency_name || 'Non renseignée'}
+                        {claim.agency_name || ui.notProvided}
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-5 border-t border-[#E5EBE5] pt-4">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                      Prochaine étape
+                      {ui.nextStep}
                     </p>
                     <p className="mt-1.5 text-sm leading-6 text-[#26392D]">
-                      {claim.next_step || 'Aucune information communiquée.'}
+                      {claim.next_step || ui.noNextStep}
                     </p>
                   </div>
 
-                  {/* Inline compact timeline preview */}
                   {claim.status_history && claim.status_history.length > 0 && (
                     <div className="mt-5 border-t border-[#E5EBE5] pt-4">
                       <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                        Historique des statuts ({claim.status_history.length})
+                        {ui.statusHistory(claim.status_history.length)}
                       </p>
                       <div className="space-y-3">
                         {claim.status_history.slice(0, 3).map((entry, idx) => (
                           <div
                             key={`${claim.claim_id}-h-${idx}`}
-                            className="relative border-l-2 border-[#DCE8D9] pl-4"
+                            className="relative border-s-2 border-[#DCE8D9] ps-4"
                           >
-                            <span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-[#6E9E3E]" />
+                            <span className="absolute -start-[5px] top-1 h-2 w-2 rounded-full bg-[#6E9E3E]" />
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <span className="font-semibold text-[#174B2D]">
                                 {entry.status}
                               </span>
                               <span className="text-[#89958C]">
                                 {new Date(entry.recorded_at).toLocaleDateString(
-                                  'fr-FR'
+                                  dateLocale
                                 )}
                               </span>
                             </div>
@@ -308,9 +465,13 @@ export default async function ClaimsPage() {
                   <div className="mt-5 border-t border-[#E5EBE5] pt-4">
                     <Link
                       href={`/dashboard/claims/${claim.claim_id}`}
-                      className="inline-flex w-full items-center justify-center border border-[#176B3A] px-4 py-2.5 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
+                      className="inline-flex w-full items-center justify-center gap-1.5 border border-[#176B3A] px-4 py-2.5 text-sm font-semibold text-[#176B3A] transition hover:bg-[#EFF7ED]"
                     >
-                      Consulter le dossier complet →
+                      <span>{ui.viewFullFile}</span>
+                      <ArrowRight
+                        className="h-4 w-4 rtl:rotate-180"
+                        aria-hidden="true"
+                      />
                     </Link>
                   </div>
                 </article>
@@ -323,32 +484,24 @@ export default async function ClaimsPage() {
         <section className="mt-14">
           <div className="border-b border-[#DCE4DC] pb-4">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D963F]">
-              Pré-déclarations & Suivi documentaire
+              {ui.preDeclTag}
             </p>
             <h2 className="mt-2 text-2xl font-bold text-[#174B2D]">
-              Mes pré-déclarations ({preDeclarations.length})
+              {ui.preDeclTitle(preDeclarations.length)}
             </h2>
             <p className="mt-2 text-sm leading-6 text-[#718075]">
-              Consultez pour chaque pré-déclaration les pièces attendues, leur
-              statut de vérification et déposez les justificatifs manquants.
+              {ui.preDeclSub}
             </p>
           </div>
 
           {preDeclarationError ? (
             <div className="mt-6 border border-red-200 bg-white p-6">
-              <p className="text-sm text-red-700">
-                Impossible de charger vos pré-déclarations.
-              </p>
+              <p className="text-sm text-red-700">{ui.loadPreDeclErr}</p>
             </div>
           ) : preDeclarations.length === 0 ? (
             <div className="mt-6 border border-[#DCE4DC] bg-white px-6 py-10 text-center">
-              <h3 className="font-bold text-[#174B2D]">
-                Aucune pré-déclaration enregistrée
-              </h3>
-              <p className="mt-2 text-sm text-[#718075]">
-                Vos prochaines pré-déclarations apparaîtront ici avec le suivi
-                des pièces attendues.
-              </p>
+              <h3 className="font-bold text-[#174B2D]">{ui.noPreDeclTitle}</h3>
+              <p className="mt-2 text-sm text-[#718075]">{ui.noPreDeclDesc}</p>
             </div>
           ) : (
             <div className="mt-6 space-y-6">
@@ -358,12 +511,11 @@ export default async function ClaimsPage() {
                   className="border border-[#DCE4DC] bg-white p-6 shadow-[0_5px_20px_rgba(23,75,45,0.04)]"
                 >
                   <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-                    {/* Left: Declaration metadata */}
                     <div>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-wider text-[#89958C]">
-                            Référence
+                            {ui.reference}
                           </p>
                           <h3 className="mt-1 break-all text-sm font-bold text-[#174B2D]">
                             {declaration.declaration_id}
@@ -371,49 +523,58 @@ export default async function ClaimsPage() {
                         </div>
 
                         <span className="border border-[#E8DCA8] bg-[#FBF7E8] px-2.5 py-1 text-xs font-semibold text-[#80691C]">
-                          Pré-déclaration
+                          {ui.preDeclBadge}
                         </span>
                       </div>
 
                       <div className="mt-5 space-y-2.5 border-t border-[#E5EBE5] pt-4 text-sm">
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Police GAM</span>
+                          <span className="text-[#718075]">{ui.gamPolicy}</span>
                           <span className="font-semibold text-[#174B2D]">
                             {declaration.policy_number}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Branche</span>
+                          <span className="text-[#718075]">{ui.branch}</span>
                           <span className="font-medium">
-                            {declaration.contract_type || 'Non renseignée'}
+                            {declaration.contract_type
+                              ? translateContractType(
+                                  declaration.contract_type,
+                                  locale
+                                )
+                              : ui.notProvided}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Date incident</span>
+                          <span className="text-[#718075]">
+                            {ui.incidentDate}
+                          </span>
                           <span className="font-medium">
                             {new Date(
                               `${declaration.incident_date}T00:00:00`
-                            ).toLocaleDateString('fr-FR')}
+                            ).toLocaleDateString(dateLocale)}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Lieu</span>
-                          <span className="text-right font-medium">
+                          <span className="text-[#718075]">{ui.location}</span>
+                          <span className="text-end font-medium">
                             {declaration.incident_location}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Agence</span>
-                          <span className="text-right font-medium">
-                            {declaration.agency_name || 'Non renseignée'}
+                          <span className="text-[#718075]">{ui.agency}</span>
+                          <span className="text-end font-medium">
+                            {declaration.agency_name || ui.notProvided}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-[#718075]">Enregistrée le</span>
+                          <span className="text-[#718075]">
+                            {ui.submittedOn}
+                          </span>
                           <span className="font-medium">
                             {new Date(
                               declaration.submitted_at
-                            ).toLocaleDateString('fr-FR')}
+                            ).toLocaleDateString(dateLocale)}
                           </span>
                         </div>
                       </div>
@@ -421,7 +582,7 @@ export default async function ClaimsPage() {
                       {declaration.comments && (
                         <div className="mt-4 border-t border-[#E5EBE5] pt-3">
                           <p className="text-xs font-bold uppercase tracking-wider text-[#6D963F]">
-                            Commentaire
+                            {ui.comment}
                           </p>
                           <p className="mt-1 whitespace-pre-wrap text-sm text-[#526258]">
                             {declaration.comments}
@@ -430,30 +591,26 @@ export default async function ClaimsPage() {
                       )}
 
                       <div className="mt-4 border-t border-[#E5EBE5] pt-3 text-xs text-[#718075]">
-                        Notification agence :{' '}
+                        {ui.agencyNotif}:{' '}
                         <span className="font-semibold text-[#26392D]">
                           {declaration.agency_email_sent_at
-                            ? `Envoyée le ${new Date(
-                                declaration.agency_email_sent_at
-                              ).toLocaleDateString('fr-FR')}`
-                            : 'En attente / non enregistrée'}
+                            ? ui.sentOn(
+                                new Date(
+                                  declaration.agency_email_sent_at
+                                ).toLocaleDateString(dateLocale)
+                              )
+                            : ui.pendingNotif}
                         </span>
                       </div>
 
-                      <div className="mt-4 border-l-4 border-red-500 bg-red-50 p-3 text-xs text-red-800">
-                        Rappel : vous disposez de 6 jours ouvrables pour vous
-                        présenter en agence GAM afin d'effectuer la déclaration
-                        officielle.
+                      <div className="mt-4 border-s-4 border-red-500 bg-red-50 p-3 text-xs text-red-800">
+                        {ui.sixDaysReminder}
                       </div>
                     </div>
 
-                    {/* Right: Expected documents checklist + status + upload */}
-                    <div className="border-t border-[#E5EBE5] pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                    <div className="border-t border-[#E5EBE5] pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
                       {declaration.documents_error ? (
-                        <p className="text-sm text-red-700">
-                          Impossible de charger les pièces justificatives pour
-                          le moment.
-                        </p>
+                        <p className="text-sm text-red-700">{ui.loadDocsErr}</p>
                       ) : (
                         <PreDeclarationDocChecklist
                           declarationId={declaration.declaration_id}
@@ -470,9 +627,7 @@ export default async function ClaimsPage() {
           )}
         </section>
 
-        <p className="mt-10 text-center text-xs text-[#89958C]">
-          Impact GAM · Espace client sécurisé
-        </p>
+        <p className="mt-10 text-center text-xs text-[#89958C]">{ui.footer}</p>
       </div>
     </main>
   )
