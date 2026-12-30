@@ -261,33 +261,55 @@ async function runSeverityModel(
   session: OrtTypes.InferenceSession
 ) {
   const sz = meta.img_size || 256
-  const { data } = await sharp(orientedBuffer)
-    .removeAlpha()
-    .resize(sz, sz, { fit: 'fill', kernel: sharp.kernel.cubic })
-    .raw()
-    .toBuffer({ resolveWithObject: true })
+  const [origRaw, flipRaw] = await Promise.all([
+    sharp(orientedBuffer)
+      .toColourspace('srgb')
+      .removeAlpha()
+      .resize(sz, sz, { fit: 'fill', kernel: sharp.kernel.cubic })
+      .raw()
+      .toBuffer(),
+    sharp(orientedBuffer)
+      .flop()
+      .toColourspace('srgb')
+      .removeAlpha()
+      .resize(sz, sz, { fit: 'fill', kernel: sharp.kernel.cubic })
+      .raw()
+      .toBuffer(),
+  ])
 
   const plane = sz * sz
-  const floatData = new Float32Array(3 * plane)
   const [m0, m1, m2] = meta.mean
   const [s0, s1, s2] = meta.std
 
-  for (let i = 0; i < plane; i++) {
-    const r = data[i * 3] / 255
-    const g = data[i * 3 + 1] / 255
-    const b = data[i * 3 + 2] / 255
-    floatData[i] = (r - m0) / s0
-    floatData[plane + i] = (g - m1) / s1
-    floatData[2 * plane + i] = (b - m2) / s2
+  // Batch=2 Test-Time Augmentation (original + horizontal flip) for higher accuracy
+  const floatData = new Float32Array(2 * 3 * plane)
+  const buffers = [origRaw, flipRaw]
+  for (let bIdx = 0; bIdx < 2; bIdx++) {
+    const data = buffers[bIdx]
+    const base = bIdx * 3 * plane
+    for (let i = 0; i < plane; i++) {
+      const r = data[i * 3] / 255
+      const g = data[i * 3 + 1] / 255
+      const b = data[i * 3 + 2] / 255
+      floatData[base + i] = (r - m0) / s0
+      floatData[base + plane + i] = (g - m1) / s1
+      floatData[base + 2 * plane + i] = (b - m2) / s2
+    }
   }
 
   const inputName = session.inputNames[0]
-  const tensor = new ort.Tensor('float32', floatData, [1, 3, sz, sz])
+  const tensor = new ort.Tensor('float32', floatData, [2, 3, sz, sz])
   const outputs = await session.run({ [inputName]: tensor })
-  const logits = outputs[session.outputNames[0]].data as Float32Array
+  const allLogits = outputs[session.outputNames[0]].data as Float32Array
+  const numClasses = meta.classes.length
+
+  // Average logits across original and horizontally flipped views
+  const avgLogits = Array.from({ length: numClasses }, (_, c) => {
+    return (allLogits[c] + allLogits[numClasses + c]) / 2
+  })
 
   const temp = Math.max(0.1, Number(meta.temperature) || 1.0)
-  const scaled = Array.from(logits).map((v) => v / temp)
+  const scaled = avgLogits.map((v) => v / temp)
   const maxLogit = Math.max(...scaled)
   const exps = scaled.map((v) => Math.exp(v - maxLogit))
   const sumExp = exps.reduce((a, b) => a + b, 0)
@@ -310,6 +332,16 @@ async function runSeverityModel(
   }
 }
 
+// Per-class tuned thresholds: subtle dents/cracks on glossy paint have lower raw YOLOv8n scores
+const CLASS_CONF_THRESHOLDS: Record<number, number> = {
+  0: 0.16, // dent
+  1: 0.18, // scratch
+  2: 0.16, // crack
+  3: 0.24, // shattered_glass
+  4: 0.22, // broken_lamp
+  5: 0.24, // flat_tire
+}
+
 async function runCarddDetector(
   ort: typeof OrtTypes,
   orientedBuffer: Buffer,
@@ -326,77 +358,97 @@ async function runCarddDetector(
   const padX = Math.floor((target - newW) / 2)
   const padY = Math.floor((target - newH) / 2)
 
-  const { data } = await sharp(orientedBuffer)
-    .removeAlpha()
-    .resize(newW, newH, { fit: 'fill' })
-    .extend({
-      top: padY,
-      bottom: target - newH - padY,
-      left: padX,
-      right: target - newW - padX,
-      background: { r: 114, g: 114, b: 114 },
-    })
-    .raw()
-    .toBuffer({ resolveWithObject: true })
+  const letterbox = (buf: Buffer, flip: boolean) => {
+    let p = sharp(buf)
+    if (flip) p = p.flop()
+    return p
+      .toColourspace('srgb')
+      .removeAlpha()
+      .resize(newW, newH, { fit: 'fill' })
+      .extend({
+        top: padY,
+        bottom: target - newH - padY,
+        left: padX,
+        right: target - newW - padX,
+        background: { r: 114, g: 114, b: 114 },
+      })
+      .raw()
+      .toBuffer()
+  }
+
+  // Test-Time Augmentation (original + horizontal flip) improves recall on subtle dents/scratches
+  const [origData, flipData] = await Promise.all([
+    letterbox(orientedBuffer, false),
+    letterbox(orientedBuffer, true),
+  ])
 
   const plane = target * target
-  const floatData = new Float32Array(3 * plane)
-  for (let i = 0; i < plane; i++) {
-    floatData[i] = data[i * 3] / 255
-    floatData[plane + i] = data[i * 3 + 1] / 255
-    floatData[2 * plane + i] = data[i * 3 + 2] / 255
-  }
-
   const inputName = session.inputNames[0]
-  const tensor = new ort.Tensor('float32', floatData, [1, 3, target, target])
-  const outputs = await session.run({ [inputName]: tensor })
-  const outTensor = outputs[session.outputNames[0]]
-  const raw = outTensor.data as Float32Array
-  const dims = outTensor.dims // [1, 10, 8400]
-  const numRows = dims[1] // 4 + 6 = 10
-  const numAnchors = dims[2] // 8400
   const numClasses = DETECTOR_CLASSES.length
-  const confThresh = 0.28
-
-  if (numRows < 4 + numClasses) {
-    return { detections: [], affectedAreaPct: 0 }
-  }
 
   const byClass = new Map<
     number,
     { boxes: [number, number, number, number][]; scores: number[] }
   >()
 
-  for (let a = 0; a < numAnchors; a++) {
-    let bestCid = 0
-    let bestScore = raw[4 * numAnchors + a]
-    for (let c = 1; c < numClasses; c++) {
-      const s = raw[(4 + c) * numAnchors + a]
-      if (s > bestScore) {
-        bestScore = s
-        bestCid = c
+  const runPass = async (data: Buffer, isFlipped: boolean) => {
+    const floatData = new Float32Array(3 * plane)
+    for (let i = 0; i < plane; i++) {
+      floatData[i] = data[i * 3] / 255
+      floatData[plane + i] = data[i * 3 + 1] / 255
+      floatData[2 * plane + i] = data[i * 3 + 2] / 255
+    }
+    const tensor = new ort.Tensor('float32', floatData, [1, 3, target, target])
+    const outputs = await session.run({ [inputName]: tensor })
+    const outTensor = outputs[session.outputNames[0]]
+    const raw = outTensor.data as Float32Array
+    const dims = outTensor.dims // [1, 10, 8400]
+    const numRows = dims[1]
+    const numAnchors = dims[2]
+    if (numRows < 4 + numClasses) return
+
+    for (let a = 0; a < numAnchors; a++) {
+      let bestCid = 0
+      let bestScore = raw[4 * numAnchors + a]
+      for (let c = 1; c < numClasses; c++) {
+        const s = raw[(4 + c) * numAnchors + a]
+        if (s > bestScore) {
+          bestScore = s
+          bestCid = c
+        }
       }
+      const thresh = CLASS_CONF_THRESHOLDS[bestCid] ?? 0.22
+      if (bestScore < thresh) continue
+
+      const cx = raw[0 * numAnchors + a]
+      const cy = raw[1 * numAnchors + a]
+      const bw = raw[2 * numAnchors + a]
+      const bh = raw[3 * numAnchors + a]
+
+      let x1 = Math.max(0, Math.min(1, (cx - bw / 2 - padX) / scale / origWidth))
+      const y1 = Math.max(0, Math.min(1, (cy - bh / 2 - padY) / scale / origHeight))
+      let x2 = Math.max(0, Math.min(1, (cx + bw / 2 - padX) / scale / origWidth))
+      const y2 = Math.max(0, Math.min(1, (cy + bh / 2 - padY) / scale / origHeight))
+
+      if (isFlipped) {
+        const nx1 = 1 - x2
+        const nx2 = 1 - x1
+        x1 = nx1
+        x2 = nx2
+      }
+
+      let bucket = byClass.get(bestCid)
+      if (!bucket) {
+        bucket = { boxes: [], scores: [] }
+        byClass.set(bestCid, bucket)
+      }
+      bucket.boxes.push([x1, y1, x2, y2])
+      bucket.scores.push(bestScore)
     }
-    if (bestScore < confThresh) continue
-
-    const cx = raw[0 * numAnchors + a]
-    const cy = raw[1 * numAnchors + a]
-    const bw = raw[2 * numAnchors + a]
-    const bh = raw[3 * numAnchors + a]
-
-    const x1 = Math.max(0, Math.min(1, (cx - bw / 2 - padX) / scale / origWidth))
-    const y1 = Math.max(0, Math.min(1, (cy - bh / 2 - padY) / scale / origHeight))
-    const x2 = Math.max(0, Math.min(1, (cx + bw / 2 - padX) / scale / origWidth))
-    const y2 = Math.max(0, Math.min(1, (cy + bh / 2 - padY) / scale / origHeight))
-
-    let bucket = byClass.get(bestCid)
-    if (!bucket) {
-      bucket = { boxes: [], scores: [] }
-      byClass.set(bestCid, bucket)
-    }
-    bucket.boxes.push([x1, y1, x2, y2])
-    bucket.scores.push(bestScore)
   }
+
+  await runPass(origData, false)
+  await runPass(flipData, true)
 
   const detections: DamageDetection[] = []
   for (const [cid, bucket] of byClass.entries()) {

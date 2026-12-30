@@ -573,15 +573,15 @@ export default function AiTriagePanel({
             </div>
           </div>
 
-          {/* Photo preview with SVG bounding-box overlay */}
+          {/* Photo preview with pixel-aligned SVG bounding-box overlay */}
           {activeDoc?.download_url && (
-            <div className="border border-[#DCE4DC] bg-white p-2">
-              <div className="relative overflow-hidden bg-[#101913]">
+            <div className="flex items-center justify-center border border-[#DCE4DC] bg-[#101913] p-2">
+              <div className="relative inline-block max-w-full leading-none">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeDoc.download_url}
                   alt={activeDoc.file_name}
-                  className="max-h-60 w-full object-contain"
+                  className="block max-h-64 w-auto max-w-full"
                 />
                 {assessment.detections && assessment.detections.length > 0 && (
                   <svg
@@ -592,17 +592,24 @@ export default function AiTriagePanel({
                     {assessment.detections.map((det, i) => {
                       const [x1, y1, x2, y2] = det.bbox_norm
                       const color = BOX_COLORS[det.label] || '#176B3A'
+                      const bx = x1 * 100
+                      const by = y1 * 100
+                      const bw = Math.max(1, (x2 - x1) * 100)
+                      const bh = Math.max(1, (y2 - y1) * 100)
                       return (
-                        <rect
-                          key={`box-${i}`}
-                          x={x1 * 100}
-                          y={y1 * 100}
-                          width={Math.max(1, (x2 - x1) * 100)}
-                          height={Math.max(1, (y2 - y1) * 100)}
-                          fill="none"
-                          stroke={color}
-                          strokeWidth="0.9"
-                        />
+                        <g key={`box-${i}`}>
+                          <rect
+                            x={bx}
+                            y={by}
+                            width={bw}
+                            height={bh}
+                            fill={color}
+                            fillOpacity="0.12"
+                            stroke={color}
+                            strokeWidth="0.9"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        </g>
                       )
                     })}
                   </svg>

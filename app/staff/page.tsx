@@ -139,7 +139,7 @@ const UI: Record<
     complaintsStats: (o, t) => `${o} ouvert(s) · ${t} traité(s)`,
     manage: 'Gérer',
     claimsDocsTag: 'Sinistres & Pièces',
-    preDeclTitle: 'Pré-déclarations & Documents',
+    preDeclTitle: 'Sinistres',
     preDeclStats: (tot, pen) =>
       `${tot} déclaration(s) · ${pen} pièce(s) en attente`,
     verifyDocs: 'Vérifier les pièces',
@@ -200,7 +200,7 @@ const UI: Record<
     complaintsStats: (o, t) => `${o} open · ${t} treated`,
     manage: 'Manage',
     claimsDocsTag: 'Claims & Docs',
-    preDeclTitle: 'Pre-declarations & Documents',
+    preDeclTitle: 'Claims',
     preDeclStats: (tot, pen) =>
       `${tot} declaration(s) · ${pen} pending document(s)`,
     verifyDocs: 'Review documents',
@@ -261,7 +261,7 @@ const UI: Record<
     complaintsStats: (o, t) => `${o} مفتوحة · ${t} معالجة`,
     manage: 'إدارة',
     claimsDocsTag: 'الحوادث والوثائق',
-    preDeclTitle: 'التصريحات المسبقة والوثائق',
+    preDeclTitle: 'الحوادث',
     preDeclStats: (tot, pen) =>
       `${tot} تصريح(ات) · ${pen} وثيقة قيد الانتظار`,
     verifyDocs: 'مراجعة الوثائق',

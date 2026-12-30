@@ -66,7 +66,7 @@ const UI: Record<
 > = {
   fr: {
     staffTag: 'GAM Assurance · Personnel',
-    title: 'Pré-déclarations, Triage IA & Validation des pièces',
+    title: 'Sinistres',
     backStaff: 'Tableau de bord staff',
     empty: 'Aucune pré-déclaration enregistrée.',
     branchNA: 'Branche N/A',
@@ -86,7 +86,7 @@ const UI: Record<
   },
   en: {
     staffTag: 'GAM Assurance · Staff',
-    title: 'Pre-declarations, AI Triage & Document Verification',
+    title: 'Claims',
     backStaff: 'Staff dashboard',
     empty: 'No pre-declarations recorded.',
     branchNA: 'Line N/A',
@@ -106,7 +106,7 @@ const UI: Record<
   },
   ar: {
     staffTag: 'GAM للتأمين · الموظفون',
-    title: 'التصريحات المسبقة، الفرز بالذكاء الاصطناعي والتحقق من الوثائق',
+    title: 'الحوادث',
     backStaff: 'لوحة تحكم الموظفين',
     empty: 'لا توجد تصريحات مسبقة مسجلة.',
     branchNA: 'فرع غير محدد',
