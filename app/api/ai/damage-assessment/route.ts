@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkRateLimit, verifySameOrigin } from '@/lib/api-security'
 import {
+  aggregateMultiAngleInference,
   computeDamageTriage,
   type CnnInferenceResult,
 } from '@/lib/damage-triage'
@@ -16,6 +17,50 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
   'image/webp',
 ])
+
+const MAX_MULTI_ANGLE_PHOTOS = 6
+
+type DocRow = {
+  id: string
+  declaration_id: string
+  storage_path: string
+  file_name: string
+  mime_type: string
+}
+
+async function inferSinglePhoto(
+  imageBuffer: Buffer,
+  doc: DocRow
+): Promise<CnnInferenceResult> {
+  const useExternalSpace = process.env.AI_USE_EXTERNAL_SPACE === 'true'
+  const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
+  const aiServiceSecret = process.env.AI_SERVICE_SECRET?.trim()
+
+  if (useExternalSpace && aiServiceUrl) {
+    const form = new FormData()
+    form.append(
+      'file',
+      new Blob([new Uint8Array(imageBuffer)], {
+        type: doc.mime_type || 'image/jpeg',
+      }),
+      doc.file_name || 'accident.jpg'
+    )
+    const headers: Record<string, string> = {}
+    if (aiServiceSecret) headers.Authorization = `Bearer ${aiServiceSecret}`
+    const aiRes = await fetch(`${aiServiceUrl}/analyze`, {
+      method: 'POST',
+      headers,
+      body: form,
+      signal: AbortSignal.timeout(45_000),
+    })
+    if (!aiRes.ok) {
+      throw new Error(`External AI service error (HTTP ${aiRes.status})`)
+    }
+    return (await aiRes.json()) as CnnInferenceResult
+  }
+
+  return runLocalOnnxDamageInference(imageBuffer)
+}
 
 export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
@@ -45,11 +90,16 @@ export async function POST(request: Request) {
     )
   }
 
-  let body: { declarationId?: string; documentId?: string }
+  let body: {
+    declarationId?: string
+    documentId?: string
+    analyzeAll?: boolean
+  }
   try {
     body = (await request.json()) as {
       declarationId?: string
       documentId?: string
+      analyzeAll?: boolean
     }
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
@@ -57,10 +107,11 @@ export async function POST(request: Request) {
 
   const declarationId = body.declarationId?.trim()
   const documentId = body.documentId?.trim()
+  const analyzeAll = Boolean(body.analyzeAll)
 
-  if (!declarationId || !documentId) {
+  if (!declarationId || (!analyzeAll && !documentId)) {
     return NextResponse.json(
-      { error: 'declarationId and documentId are required' },
+      { error: 'declarationId and either documentId or analyzeAll=true are required' },
       { status: 400 }
     )
   }
@@ -68,27 +119,54 @@ export async function POST(request: Request) {
   try {
     const admin = createAdminClient()
 
-    // Fetch document metadata & linked policy pack securely on server
-    const { data: docRow, error: docErr } = await admin
-      .from('pre_declaration_documents')
-      .select('id, declaration_id, storage_path, file_name, mime_type')
-      .eq('id', documentId)
-      .eq('declaration_id', declarationId)
-      .maybeSingle()
+    let targetDocs: DocRow[] = []
 
-    if (docErr || !docRow) {
-      return NextResponse.json(
-        { error: 'Pre-declaration image document not found' },
-        { status: 404 }
-      )
+    if (analyzeAll) {
+      const { data: rows, error: rowsErr } = await admin
+        .from('pre_declaration_documents')
+        .select('id, declaration_id, storage_path, file_name, mime_type')
+        .eq('declaration_id', declarationId)
+        .order('created_at', { ascending: false })
+
+      if (rowsErr) {
+        return NextResponse.json({ error: rowsErr.message }, { status: 500 })
+      }
+      targetDocs = ((rows || []) as DocRow[])
+        .filter((d) => ALLOWED_IMAGE_MIME.has((d.mime_type || '').toLowerCase()))
+        .slice(0, MAX_MULTI_ANGLE_PHOTOS)
+    } else if (documentId) {
+      const { data: docRow, error: docErr } = await admin
+        .from('pre_declaration_documents')
+        .select('id, declaration_id, storage_path, file_name, mime_type')
+        .eq('id', documentId)
+        .eq('declaration_id', declarationId)
+        .maybeSingle()
+
+      if (docErr || !docRow) {
+        return NextResponse.json(
+          { error: 'Pre-declaration image document not found' },
+          { status: 404 }
+        )
+      }
+      if (!ALLOWED_IMAGE_MIME.has((docRow.mime_type || '').toLowerCase())) {
+        return NextResponse.json(
+          {
+            error:
+              'Only image files (JPG, PNG, WEBP) can be analyzed by the vehicle damage CNN.',
+            code: 'UNSUPPORTED_FILE_TYPE',
+          },
+          { status: 400 }
+        )
+      }
+      targetDocs = [docRow as DocRow]
     }
 
-    if (!ALLOWED_IMAGE_MIME.has((docRow.mime_type || '').toLowerCase())) {
+    if (targetDocs.length === 0) {
       return NextResponse.json(
         {
           error:
-            'Only image files (JPG, PNG, WEBP) can be analyzed by the vehicle damage CNN.',
-          code: 'UNSUPPORTED_FILE_TYPE',
+            'No image photos (JPG, PNG, WEBP) found for this claim to analyze.',
+          code: 'NO_IMAGES_FOUND',
         },
         { status: 400 }
       )
@@ -108,67 +186,66 @@ export async function POST(request: Request) {
       ? policyRel[0]?.insurance_pack
       : policyRel?.insurance_pack
 
-    // Download private image bytes server-side (bucket stays 100% private)
-    const { data: fileBlob, error: dlErr } = await admin.storage
-      .from('pre-declaration-documents')
-      .download(docRow.storage_path)
+    // Run ONNX inference across every selected angle sequentially to keep Vercel RAM flat
+    const angleResults: {
+      documentId: string
+      fileName: string
+      inference: CnnInferenceResult
+    }[] = []
 
-    if (dlErr || !fileBlob) {
+    for (const doc of targetDocs) {
+      const { data: fileBlob, error: dlErr } = await admin.storage
+        .from('pre-declaration-documents')
+        .download(doc.storage_path)
+
+      if (dlErr || !fileBlob) {
+        console.error('Failed to download angle photo:', doc.id, dlErr?.message)
+        continue
+      }
+
+      const imageBuffer = Buffer.from(await fileBlob.arrayBuffer())
+      const inference = await inferSinglePhoto(imageBuffer, doc)
+      angleResults.push({
+        documentId: doc.id,
+        fileName: doc.file_name,
+        inference,
+      })
+    }
+
+    if (angleResults.length === 0) {
       return NextResponse.json(
-        { error: 'Unable to download image from private storage' },
+        { error: 'Unable to download any image photo from private storage' },
         { status: 500 }
       )
     }
 
-    const imageBuffer = Buffer.from(await fileBlob.arrayBuffer())
+    const { primaryDocumentId, fusedInference } =
+      aggregateMultiAngleInference(angleResults)
 
-    // Run native in-process ONNX Runtime inference (Severity CNN + CarDD YOLOv8n),
-    // with optional external FastAPI Space support if AI_USE_EXTERNAL_SPACE=true
-    let inference: CnnInferenceResult
-    const useExternalSpace = process.env.AI_USE_EXTERNAL_SPACE === 'true'
-    const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
-    const aiServiceSecret = process.env.AI_SERVICE_SECRET?.trim()
+    // Run separate deterministic tight DZD pricing, priority score & Algerian SLA calculator
+    const triage = computeDamageTriage(fusedInference, { insurancePack })
 
-    if (useExternalSpace && aiServiceUrl) {
-      const form = new FormData()
-      form.append(
-        'file',
-        new Blob([imageBuffer], { type: docRow.mime_type || 'image/jpeg' }),
-        docRow.file_name || 'accident.jpg'
-      )
-      const headers: Record<string, string> = {}
-      if (aiServiceSecret) headers.Authorization = `Bearer ${aiServiceSecret}`
-      const aiRes = await fetch(`${aiServiceUrl}/analyze`, {
-        method: 'POST',
-        headers,
-        body: form,
-        signal: AbortSignal.timeout(45_000),
-      })
-      if (!aiRes.ok) {
-        throw new Error(`External AI service error (HTTP ${aiRes.status})`)
-      }
-      inference = (await aiRes.json()) as CnnInferenceResult
-    } else {
-      inference = await runLocalOnnxDamageInference(imageBuffer)
+    // Persist multi-angle summaries cleanly inside quality_warnings/probabilities metadata (zero schema break!)
+    const storedProbabilities = {
+      ...fusedInference.probabilities,
+      _angles_analyzed: fusedInference.angles_analyzed ?? 1,
+      _angle_summaries: fusedInference.angle_summaries ?? [],
     }
 
-    // Run separate deterministic DZD pricing, priority score & Algerian SLA calculator
-    const triage = computeDamageTriage(inference, { insurancePack })
-
-    // Persist assessment via staff-only SECURITY DEFINER RPC
     const { data: saved, error: saveErr } = await supabase.rpc(
       'staff_save_pre_declaration_ai_assessment',
       {
         p_declaration_id: declarationId,
-        p_document_id: documentId,
-        p_model_version: inference.model_version || 'impact-gam-severity-v1',
+        p_document_id: primaryDocumentId,
+        p_model_version:
+          fusedInference.model_version || 'impact-gam-severity-v1',
         p_severity_level: triage.severity_level,
         p_confidence: triage.confidence,
-        p_probabilities: inference.probabilities || {},
-        p_detections: inference.detections || [],
-        p_affected_area_pct: inference.affected_area_pct ?? 0,
-        p_image_quality_ok: inference.image_quality_ok ?? true,
-        p_quality_warnings: inference.quality_warnings || [],
+        p_probabilities: storedProbabilities,
+        p_detections: fusedInference.detections || [],
+        p_affected_area_pct: fusedInference.affected_area_pct ?? 0,
+        p_image_quality_ok: fusedInference.image_quality_ok ?? true,
+        p_quality_warnings: fusedInference.quality_warnings || [],
         p_estimated_refund_min_dzd: triage.estimated_refund_min_dzd,
         p_estimated_refund_max_dzd: triage.estimated_refund_max_dzd,
         p_tariff_version: triage.tariff_version,
@@ -186,8 +263,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      angles_analyzed: fusedInference.angles_analyzed ?? 1,
       assessment: saved,
-      inference_ms: inference.inference_ms ?? null,
+      inference_ms: fusedInference.inference_ms ?? null,
     })
   } catch (err) {
     console.error('AI damage assessment error:', err)

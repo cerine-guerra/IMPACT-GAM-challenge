@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  Images,
   RefreshCw,
   ScanSearch,
   ShieldAlert,
@@ -15,6 +16,7 @@ import { useLanguage } from '@/lib/i18n'
 import type { Locale } from '@/lib/translations'
 import {
   formatDzd,
+  type AngleSummary,
   type DamageDetection,
   type DamageSeverity,
   type PriorityLevel,
@@ -26,7 +28,7 @@ export type StaffAiAssessment = {
   model_version: string
   severity_level: DamageSeverity
   confidence: number
-  probabilities: Record<string, number>
+  probabilities: Record<string, unknown>
   detections: DamageDetection[]
   affected_area_pct: number
   image_quality_ok: boolean
@@ -66,6 +68,10 @@ const LABELS: Record<
     runBtn: string
     running: string
     rerunBtn: string
+    analyzeAllBtn: (n: number) => string
+    multiAngleTitle: (n: number) => string
+    angleBoxes: (n: number) => string
+    primaryAngleTag: string
     severity: string
     confidence: string
     priority: string
@@ -104,7 +110,11 @@ const LABELS: Record<
       'Aucune photo (JPG/PNG/WEBP) déposée pour lancer l’analyse CNN. Vous pouvez tout de même programmer un rendez-vous d’expertise manuellement.',
     runBtn: 'Lancer l’analyse CNN',
     running: 'Analyse CNN en cours…',
-    rerunBtn: 'Réanalyser la photo',
+    rerunBtn: 'Analyser cette photo',
+    analyzeAllBtn: (n) => `Analyser toutes les photos (${n} angles)`,
+    multiAngleTitle: (n) => `Synthèse multi-angles (${n} photos analysées)`,
+    angleBoxes: (n) => `${n} zone(s)`,
+    primaryAngleTag: 'Angle principal',
     severity: 'Gravité détectée',
     confidence: 'Confiance',
     priority: 'Priorité file staff',
@@ -162,7 +172,11 @@ const LABELS: Record<
       'No image photo (JPG/PNG/WEBP) uploaded yet for CNN analysis. You can still schedule a GAM engineer inspection manually.',
     runBtn: 'Run CNN Damage Assessment',
     running: 'Running CNN analysis…',
-    rerunBtn: 'Re-run CNN analysis',
+    rerunBtn: 'Analyze selected photo',
+    analyzeAllBtn: (n) => `Analyze all photos (${n} angles)`,
+    multiAngleTitle: (n) => `Multi-angle synthesis (${n} photos analyzed)`,
+    angleBoxes: (n) => `${n} box(es)`,
+    primaryAngleTag: 'Primary angle',
     severity: 'Detected severity',
     confidence: 'Confidence',
     priority: 'Staff queue priority',
@@ -220,7 +234,11 @@ const LABELS: Record<
       'لا توجد صورة مرفقة (JPG/PNG/WEBP) لتشغيل تحليل CNN بعد. يمكنك برمجة موعد الخبير يدوياً.',
     runBtn: 'تشغيل تحليل CNN للأضرار',
     running: 'جارٍ التحليل بالذكاء الاصطناعي…',
-    rerunBtn: 'إعادة التحليل',
+    rerunBtn: 'تحليل الصورة المحددة',
+    analyzeAllBtn: (n) => `تحليل جميع الصور (${n} زوايا)`,
+    multiAngleTitle: (n) => `ملخص التحليل متعدد الزوايا (${n} صور)`,
+    angleBoxes: (n) => `${n} منطقة ضرر`,
+    primaryAngleTag: 'الزاوية الرئيسية',
     severity: 'شدة الضرر المكتشفة',
     confidence: 'نسبة الثقة',
     priority: 'أولوية المعالجة',
@@ -340,26 +358,34 @@ export default function AiTriagePanel({
     imageDocs[0] ||
     null
 
-  async function handleRunAi() {
-    if (!selectedDocId) return
+  async function handleRunAi(analyzeAll = false) {
+    if (!analyzeAll && !selectedDocId) return
     setRunningAi(true)
     setAiError(null)
     try {
       const res = await fetch('/api/ai/damage-assessment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          declarationId,
-          documentId: selectedDocId,
-        }),
+        body: JSON.stringify(
+          analyzeAll
+            ? { declarationId, analyzeAll: true }
+            : { declarationId, documentId: selectedDocId }
+        ),
       })
       const data = await res.json()
       if (!res.ok) {
         setAiError(data.error || 'AI assessment failed')
       } else if (data.assessment) {
-        setAssessment(data.assessment as StaffAiAssessment)
-        if (!confirmedDate && data.assessment.suggested_engineer_date) {
-          setConfirmedDate(data.assessment.suggested_engineer_date)
+        const nextAssessment = data.assessment as StaffAiAssessment
+        setAssessment(nextAssessment)
+        if (nextAssessment.document_id) {
+          setSelectedDocId(nextAssessment.document_id)
+        }
+        if (nextAssessment.suggested_engineer_date) {
+          setConfirmedDate(
+            nextAssessment.confirmed_engineer_date ||
+              nextAssessment.suggested_engineer_date
+          )
         }
         router.refresh()
       }
@@ -407,6 +433,12 @@ export default function AiTriagePanel({
 
   const effectiveSev = (assessment?.staff_override_severity ||
     assessment?.severity_level) as DamageSeverity | undefined
+
+  const angleSummaries = Array.isArray(
+    assessment?.probabilities?._angle_summaries
+  )
+    ? (assessment?.probabilities?._angle_summaries as AngleSummary[])
+    : []
 
   return (
     <section className="mt-5 border border-[#CFE0D2] bg-[#F7FAF7] p-4 sm:p-5">
@@ -462,11 +494,28 @@ export default function AiTriagePanel({
                 ))}
               </select>
             </div>
+            {imageDocs.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => handleRunAi(true)}
+                disabled={runningAi}
+                className="inline-flex min-h-[38px] items-center gap-2 bg-[#176B3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
+              >
+                <Images className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {runningAi ? ui.running : ui.analyzeAllBtn(imageDocs.length)}
+                </span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleRunAi}
+              onClick={() => handleRunAi(false)}
               disabled={runningAi || !selectedDocId}
-              className="inline-flex min-h-[38px] items-center gap-2 bg-[#176B3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174B2D] disabled:opacity-60"
+              className={`inline-flex min-h-[38px] items-center gap-2 px-4 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                imageDocs.length >= 2
+                  ? 'border border-[#176B3A] bg-white text-[#176B3A] hover:bg-[#EFF7ED]'
+                  : 'bg-[#176B3A] text-white hover:bg-[#174B2D]'
+              }`}
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${runningAi ? 'animate-spin' : ''}`}
@@ -571,6 +620,44 @@ export default function AiTriagePanel({
                 <p className="mt-1.5 text-xs text-[#89958C]">{ui.noBoxes}</p>
               )}
             </div>
+
+            {/* Multi-angle fusion breakdown when 2+ photos were analyzed */}
+            {angleSummaries.length >= 2 && (
+              <div className="border border-[#CFE0D2] bg-white p-3">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#174B2D]">
+                  <Images className="h-3.5 w-3.5 text-[#176B3A]" aria-hidden="true" />
+                  <span>{ui.multiAngleTitle(angleSummaries.length)}</span>
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {angleSummaries.map((ang) => {
+                    const isPrimary = ang.document_id === assessment.document_id
+                    return (
+                      <div
+                        key={ang.document_id}
+                        className={`flex flex-wrap items-center justify-between gap-2 border px-2.5 py-1.5 text-[11px] ${
+                          isPrimary
+                            ? 'border-[#176B3A] bg-[#EFF7ED]'
+                            : 'border-[#E5EBE5] bg-[#FAFBF9]'
+                        }`}
+                      >
+                        <span className="font-semibold text-[#17251C]">
+                          {ang.file_name}
+                          {isPrimary && (
+                            <span className="ms-1.5 text-[10px] font-bold uppercase text-[#176B3A]">
+                              · {ui.primaryAngleTag}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[#526258]">
+                          {ui.sevLabels[ang.severity]} ({Math.round(ang.confidence * 100)}%) ·{' '}
+                          {ui.angleBoxes(ang.detections_count)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Photo preview with pixel-aligned SVG bounding-box overlay */}

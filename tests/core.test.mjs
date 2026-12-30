@@ -49,6 +49,7 @@ test('No physical non-logical RTL Tailwind directional classes remain in app or 
     'app/staff/complaints/complaints-table-client.tsx',
     'app/staff/sync/policy-sync-client.tsx',
     'app/staff/pre-declarations/ai-triage-panel.tsx',
+    'app/staff/pre-declarations/claims-triage-list.tsx',
     'app/staff/pre-declarations/page.tsx',
     'app/dashboard/claims/page.tsx',
     'app/dashboard/renewal-info-modal.tsx',
@@ -115,7 +116,59 @@ test('Damage triage engine prioritizes Severe > Moderate > Minor, applies low-co
   assert.equal(severe.suggested_engineer_date, '2026-12-27')
   assert.ok(severe.priority_score > minor.priority_score)
   assert.ok(severe.estimated_refund_min_dzd > minor.estimated_refund_max_dzd)
+  // Verify tight realistic DZD spread (max <= 1.5x min instead of 3-4x wide gaps)
+  assert.ok(
+    severe.estimated_refund_max_dzd <= severe.estimated_refund_min_dzd * 1.5,
+    `Severe spread too wide: ${severe.estimated_refund_min_dzd} - ${severe.estimated_refund_max_dzd}`
+  )
   assert.equal(lowConf.severity_level, 'manual_review')
   assert.equal(lowConf.requires_manual_review, true)
   assert.equal(lowConf.estimated_refund_min_dzd, null)
+})
+
+test('Multi-angle AI fusion selects worst severity across angles and picks highest-impact primary photo', async () => {
+  const { aggregateMultiAngleInference, computeDamageTriage } = await import('../lib/damage-triage.ts')
+
+  const { primaryDocumentId, fusedInference } = aggregateMultiAngleInference([
+    {
+      documentId: 'rear-ok',
+      fileName: 'rear.jpg',
+      inference: {
+        model_version: 'v1',
+        severity: 'no_damage',
+        confidence: 0.95,
+        probabilities: { no_damage: 0.95, minor: 0.03, moderate: 0.01, severe: 0.01 },
+        detections: [],
+        affected_area_pct: 0,
+        image_quality_ok: true,
+        quality_warnings: [],
+      },
+    },
+    {
+      documentId: 'front-severe',
+      fileName: 'front.jpg',
+      inference: {
+        model_version: 'v1',
+        severity: 'severe',
+        confidence: 0.88,
+        probabilities: { no_damage: 0.01, minor: 0.02, moderate: 0.09, severe: 0.88 },
+        detections: [
+          { label: 'shattered_glass', confidence: 0.9, bbox_norm: [0.1, 0.1, 0.5, 0.5] },
+          { label: 'broken_lamp', confidence: 0.82, bbox_norm: [0.5, 0.3, 0.7, 0.6] },
+        ],
+        affected_area_pct: 32,
+        image_quality_ok: true,
+        quality_warnings: [],
+      },
+    },
+  ])
+
+  assert.equal(primaryDocumentId, 'front-severe')
+  assert.equal(fusedInference.severity, 'severe')
+  assert.equal(fusedInference.angles_analyzed, 2)
+  assert.equal(fusedInference.angle_summaries.length, 2)
+
+  const triage = computeDamageTriage(fusedInference, { insurancePack: 'Tous Risques' })
+  assert.equal(triage.priority_level, 'urgent')
+  assert.ok(triage.estimated_refund_max_dzd <= triage.estimated_refund_min_dzd * 1.45)
 })

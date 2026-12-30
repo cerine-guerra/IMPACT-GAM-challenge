@@ -1,5 +1,6 @@
 /**
- * Decoupled Deterministic Pricing Approximation, Triage Priority & Engineer SLA Engine.
+ * Decoupled Deterministic Pricing Approximation, Multi-Angle Fusion,
+ * Triage Priority & Engineer SLA Engine.
  *
  * Kept strictly separate from the CNN neural network weights so GAM Assurance can swap
  * in official Algerian repair/indemnity tariffs at any time without retraining models.
@@ -34,6 +35,15 @@ export type DamageDetection = {
   bbox_norm: [number, number, number, number] // [x1, y1, x2, y2] in [0, 1]
 }
 
+export type AngleSummary = {
+  document_id: string
+  file_name: string
+  severity: 'no_damage' | 'minor' | 'moderate' | 'severe'
+  confidence: number
+  detections_count: number
+  affected_area_pct: number
+}
+
 export type CnnInferenceResult = {
   model_version: string
   severity: 'no_damage' | 'minor' | 'moderate' | 'severe'
@@ -44,6 +54,10 @@ export type CnnInferenceResult = {
   image_quality_ok: boolean
   quality_warnings: string[]
   inference_ms?: number
+  // Optional multi-angle metadata when fused across multiple uploaded photos
+  angles_analyzed?: number
+  angle_summaries?: AngleSummary[]
+  combined_part_labels?: string[]
 }
 
 export type DamageTriageResult = {
@@ -59,29 +73,37 @@ export type DamageTriageResult = {
   requires_manual_review: boolean
 }
 
+const SEVERITY_RANK: Record<'no_damage' | 'minor' | 'moderate' | 'severe', number> = {
+  no_damage: 0,
+  minor: 1,
+  moderate: 2,
+  severe: 3,
+}
+
 /**
  * Editable GAM Demo Tariff Table (Algerian Dinars - DZD).
- * Replace these numbers with GAM's official actuarial grid when approved.
+ * Uses realistic Algerian workshop midpoints + tight +/-15% to +/-20% spread
+ * instead of wide arbitrary min/max gaps.
  */
 export const GAM_DEMO_TARIFF_V1 = {
-  version: 'gam-demo-tariff-v1',
+  version: 'gam-demo-tariff-v2',
   lowConfidenceThreshold: 0.65,
-  // Base repair / refund envelope by CNN severity class (DZD)
-  baseRangesDzd: {
-    no_damage: { min: 0, max: 0 },
-    minor: { min: 15000, max: 65000 },
-    moderate: { min: 75000, max: 240000 },
-    severe: { min: 260000, max: 850000 },
+  // Realistic Algerian bodywork/repair baseline midpoints (DZD)
+  baseMidpointDzd: {
+    no_damage: 0,
+    minor: 30000,
+    moderate: 115000,
+    severe: 340000,
   },
-  // Optional itemized component adjustments when CarDD bounding boxes are detected (DZD per unit, capped)
-  componentAdjustmentsDzd: {
-    scratch: { min: 6000, max: 18000 },
-    dent: { min: 12000, max: 35000 },
-    crack: { min: 15000, max: 45000 },
-    flat_tire: { min: 14000, max: 32000 },
-    broken_lamp: { min: 18000, max: 55000 },
-    shattered_glass: { min: 30000, max: 95000 },
-  } as Record<string, { min: number; max: number }>,
+  // Itemized part repair/replacement add-ons (DZD per distinct detected component, capped)
+  componentAddonDzd: {
+    scratch: 8000,
+    dent: 16000,
+    crack: 18000,
+    flat_tire: 15000,
+    broken_lamp: 24000,
+    shattered_glass: 38000,
+  } as Record<string, number>,
   // Priority score & SLA working days (Algeria weekend = Friday & Saturday)
   slaPolicy: {
     severe: { priority: 'urgent' as PriorityLevel, baseScore: 92, slaHours: 24, workingDays: 1 },
@@ -94,7 +116,6 @@ export const GAM_DEMO_TARIFF_V1 = {
 
 /**
  * Pack coverage multiplier (indicative refund factor by GAM policy tier).
- * Tous Risques covers full vehicle damages; Dommages Collision / Tiers have narrower scope.
  */
 export function getPolicyPackMultiplier(insurancePack?: string | null): number {
   const normalized = (insurancePack || '').toLowerCase()
@@ -105,7 +126,7 @@ export function getPolicyPackMultiplier(insurancePack?: string | null): number {
     return 0.85
   }
   if (normalized.includes('tiers') || normalized.includes('rc') || normalized.includes('basique')) {
-    return 0.65
+    return 0.7
   }
   return 0.9
 }
@@ -118,7 +139,6 @@ export function addAlgerianWorkingDays(
   workingDays: number,
   referenceDate: Date = new Date()
 ): string {
-  // Get YYYY-MM-DD in Africa/Algiers
   const algiersStr = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Algiers',
     year: 'numeric',
@@ -147,8 +167,160 @@ function roundToNearest5000(amount: number): number {
 }
 
 /**
- * Core separate function: maps CNN inference output + policy pack into
- * indicative DZD refund range, priority queue score, and earliest GAM engineer date.
+ * Effective severity of a single angle (accounting for high-impact CarDD detections).
+ */
+function resolveAngleEffectiveSeverity(
+  inf: CnnInferenceResult
+): 'no_damage' | 'minor' | 'moderate' | 'severe' {
+  let sev = inf.severity
+  const dets = Array.isArray(inf.detections) ? inf.detections : []
+  const area = Math.max(0, Math.min(100, Number(inf.affected_area_pct) || 0))
+
+  const hasHighImpactPart = dets.some(
+    (d) =>
+      (d.label === 'shattered_glass' || d.label === 'broken_lamp') &&
+      d.confidence >= 0.4
+  )
+
+  if (sev === 'no_damage' && dets.length > 0) {
+    sev = hasHighImpactPart ? 'moderate' : 'minor'
+  } else if (sev === 'minor' && hasHighImpactPart && (area >= 8 || dets.length >= 2)) {
+    sev = 'moderate'
+  } else if (sev === 'moderate' && hasHighImpactPart && area >= 40 && dets.length >= 4) {
+    sev = 'severe'
+  }
+  return sev
+}
+
+/**
+ * Multi-angle AI fusion: combines predictions from multiple accident photos
+ * (front, rear, side, close-up) into a single higher-accuracy claim decision.
+ *
+ * - Picks the worst damage severity observed across all angles (a clean rear view
+ *   never hides a severe front collision).
+ * - Selects the highest-impact angle as primaryDocumentId for the visual box overlay.
+ * - Aggregates distinct damaged components across angles for tighter pricing & triage.
+ */
+export function aggregateMultiAngleInference(
+  angleResults: {
+    documentId: string
+    fileName: string
+    inference: CnnInferenceResult
+  }[]
+): {
+  primaryDocumentId: string
+  fusedInference: CnnInferenceResult
+} {
+  if (angleResults.length === 0) {
+    throw new Error('At least one photo inference is required')
+  }
+
+  if (angleResults.length === 1) {
+    const only = angleResults[0]
+    const eff = resolveAngleEffectiveSeverity(only.inference)
+    return {
+      primaryDocumentId: only.documentId,
+      fusedInference: {
+        ...only.inference,
+        angles_analyzed: 1,
+        angle_summaries: [
+          {
+            document_id: only.documentId,
+            file_name: only.fileName,
+            severity: eff,
+            confidence: only.inference.confidence,
+            detections_count: only.inference.detections.length,
+            affected_area_pct: only.inference.affected_area_pct,
+          },
+        ],
+        combined_part_labels: only.inference.detections.map((d) => d.label),
+      },
+    }
+  }
+
+  // Score each angle to find the primary (most severe / most damaged) angle
+  const scored = angleResults.map((item) => {
+    const effSev = resolveAngleEffectiveSeverity(item.inference)
+    const rank = SEVERITY_RANK[effSev]
+    const score =
+      rank * 1000 +
+      item.inference.affected_area_pct * 5 +
+      item.inference.detections.length * 10 +
+      item.inference.confidence * 20
+    return { ...item, effSev, rank, score }
+  })
+
+  scored.sort((a, b) => b.score - a.score)
+  const primary = scored[0]
+
+  // Combine part labels across all angles (capped per class to avoid counting the same corner twice)
+  const labelCounts = new Map<string, number>()
+  for (const item of scored) {
+    for (const det of item.inference.detections) {
+      const prev = labelCounts.get(det.label) || 0
+      // Cap each damage type at 2 across angles to avoid double-counting overlapping views
+      if (prev < 2) {
+        labelCounts.set(det.label, prev + 1)
+      }
+    }
+  }
+  const combinedPartLabels: string[] = []
+  for (const [label, count] of labelCounts.entries()) {
+    for (let i = 0; i < count; i++) combinedPartLabels.push(label)
+  }
+
+  // Any good-quality angle satisfies image quality for multi-angle triage
+  const anyQualityOk = scored.some((s) => s.inference.image_quality_ok)
+  const maxAreaPct = Math.max(...scored.map((s) => s.inference.affected_area_pct))
+  const totalInferenceMs = scored.reduce(
+    (sum, s) => sum + (s.inference.inference_ms || 0),
+    0
+  )
+
+  // If 2+ angles corroborate moderate/severe damage, give a small confidence boost (capped at 0.98)
+  const corroboratingAngles = scored.filter((s) => s.rank >= Math.max(1, primary.rank - 1)).length
+  const fusedConfidence = Math.min(
+    0.98,
+    Number(
+      (primary.inference.confidence + (corroboratingAngles >= 2 ? 0.04 : 0)).toFixed(4)
+    )
+  )
+
+  const angleSummaries: AngleSummary[] = scored.map((s) => ({
+    document_id: s.documentId,
+    file_name: s.fileName,
+    severity: s.effSev,
+    confidence: s.inference.confidence,
+    detections_count: s.inference.detections.length,
+    affected_area_pct: s.inference.affected_area_pct,
+  }))
+
+  return {
+    primaryDocumentId: primary.documentId,
+    fusedInference: {
+      model_version: primary.inference.model_version,
+      severity: primary.effSev,
+      confidence: fusedConfidence,
+      probabilities: {
+        ...primary.inference.probabilities,
+        _angles_analyzed: scored.length,
+      },
+      // Keep the primary angle's bounding boxes so SVG overlays align 1:1 on the primary photo
+      detections: primary.inference.detections,
+      affected_area_pct: Number(maxAreaPct.toFixed(2)),
+      image_quality_ok: anyQualityOk,
+      quality_warnings: anyQualityOk ? [] : primary.inference.quality_warnings,
+      inference_ms: totalInferenceMs,
+      angles_analyzed: scored.length,
+      angle_summaries: angleSummaries,
+      combined_part_labels: combinedPartLabels,
+    },
+  }
+}
+
+/**
+ * Core separate function: maps CNN inference output (single or multi-angle) + policy pack
+ * into a TIGHT indicative DZD refund range (+/-15% to +/-20%), priority score, and earliest GAM engineer date.
  */
 export function computeDamageTriage(
   inference: CnnInferenceResult,
@@ -156,6 +328,10 @@ export function computeDamageTriage(
 ): DamageTriageResult {
   const confidence = Math.max(0, Math.min(1, Number(inference.confidence) || 0))
   const detections = Array.isArray(inference.detections) ? inference.detections : []
+  const partLabels =
+    inference.combined_part_labels && inference.combined_part_labels.length > 0
+      ? inference.combined_part_labels
+      : detections.map((d) => d.label)
   const affectedArea = Math.max(0, Math.min(100, Number(inference.affected_area_pct) || 0))
 
   // Safety Gate: Low confidence or unusable photo quality -> flag Manual Review
@@ -185,64 +361,61 @@ export function computeDamageTriage(
     }
   }
 
-  // Upgrade protection: if CNN says no_damage/minor but detector clearly finds shattered glass or broken lamp
-  let effectiveSeverity: 'no_damage' | 'minor' | 'moderate' | 'severe' =
-    inference.severity
-  const hasHighImpactPart = detections.some(
-    (d) =>
-      (d.label === 'shattered_glass' || d.label === 'broken_lamp') &&
-      d.confidence >= 0.45
-  )
-  if (effectiveSeverity === 'no_damage' && detections.length > 0) {
-    effectiveSeverity = hasHighImpactPart ? 'moderate' : 'minor'
-  } else if (effectiveSeverity === 'minor' && hasHighImpactPart && affectedArea >= 12) {
-    effectiveSeverity = 'moderate'
-  }
-
-  const base = GAM_DEMO_TARIFF_V1.baseRangesDzd[effectiveSeverity]
+  const effectiveSeverity = resolveAngleEffectiveSeverity(inference)
+  const baseMid = GAM_DEMO_TARIFF_V1.baseMidpointDzd[effectiveSeverity]
   const sla = GAM_DEMO_TARIFF_V1.slaPolicy[effectiveSeverity]
   const packFactor = getPolicyPackMultiplier(options?.insurancePack)
 
-  // Itemized additive adjustment from detected CarDD parts (capped at 4 boxes to avoid inflation)
-  let partMin = 0
-  let partMax = 0
-  for (const det of detections.slice(0, 4)) {
-    const adj = GAM_DEMO_TARIFF_V1.componentAdjustmentsDzd[det.label]
-    if (adj) {
-      partMin += adj.min
-      partMax += adj.max
-    }
+  // Itemized additive adjustment from detected parts (capped at 5 parts)
+  let partAddon = 0
+  for (const label of partLabels.slice(0, 5)) {
+    partAddon += GAM_DEMO_TARIFF_V1.componentAddonDzd[label] ?? 10000
   }
 
-  // Scale slightly by affected bounding-box area % for severe/moderate crashes
-  const areaBonusFactor =
-    effectiveSeverity === 'severe' && affectedArea > 35
-      ? 1.15
-      : effectiveSeverity === 'moderate' && affectedArea > 25
-        ? 1.1
-        : 1.0
+  // Smooth surface-area factor (0.95x to 1.22x)
+  const areaFactor =
+    effectiveSeverity === 'no_damage'
+      ? 1.0
+      : 0.95 + Math.min(0.27, (affectedArea / 100) * 0.65)
 
-  let estMin: number | null = null
-  let estMax: number | null = null
+  let estMin: number | null = 0
+  let estMax: number | null = 0
 
   if (effectiveSeverity !== 'no_damage') {
-    const rawMin = (base.min + partMin * 0.5) * packFactor * areaBonusFactor
-    const rawMax = (base.max + partMax * 0.75) * packFactor * areaBonusFactor
-    estMin = roundToNearest5000(rawMin)
-    estMax = Math.max(estMin + 15000, roundToNearest5000(rawMax))
-  } else {
-    estMin = 0
-    estMax = 0
+    const midpoint = (baseMid + partAddon * 0.65) * packFactor * areaFactor
+    // Tight band: +/-14% when confidence >= 0.85 or multi-angle, +/-18% otherwise
+    const multiAngle = (inference.angles_analyzed || 1) >= 2
+    const spread = confidence >= 0.85 || multiAngle ? 0.14 : 0.18
+    estMin = Math.max(10000, roundToNearest5000(midpoint * (1 - spread)))
+    estMax = Math.max(estMin + 10000, roundToNearest5000(midpoint * (1 + spread)))
   }
 
-  // Priority score (0..100): Severe cars always sit at the very top of GAM's staff queue
+  const hasHighImpactPart = detections.some(
+    (d) =>
+      (d.label === 'shattered_glass' || d.label === 'broken_lamp') &&
+      d.confidence >= 0.4
+  )
+
   let priorityScore: number = sla.baseScore
   if (effectiveSeverity === 'severe') {
-    priorityScore = Math.min(100, Math.round(sla.baseScore + confidence * 6 + Math.min(2, detections.length)))
+    priorityScore = Math.min(
+      100,
+      Math.round(sla.baseScore + confidence * 6 + Math.min(2, partLabels.length))
+    )
   } else if (effectiveSeverity === 'moderate') {
-    priorityScore = Math.min(84, Math.round(sla.baseScore + (hasHighImpactPart ? 6 : 0) + Math.min(5, detections.length * 2)))
+    priorityScore = Math.min(
+      85,
+      Math.round(
+        sla.baseScore +
+          (hasHighImpactPart ? 6 : 0) +
+          Math.min(5, partLabels.length * 2)
+      )
+    )
   } else if (effectiveSeverity === 'minor') {
-    priorityScore = Math.min(55, Math.round(sla.baseScore + Math.min(8, detections.length * 2)))
+    priorityScore = Math.min(
+      55,
+      Math.round(sla.baseScore + Math.min(8, partLabels.length * 2))
+    )
   }
 
   return {
@@ -262,7 +435,10 @@ export function computeDamageTriage(
   }
 }
 
-export function formatDzd(amount: number | null | undefined, locale: 'fr' | 'en' | 'ar' = 'fr'): string {
+export function formatDzd(
+  amount: number | null | undefined,
+  locale: 'fr' | 'en' | 'ar' = 'fr'
+): string {
   if (amount === null || amount === undefined) return '—'
   const numLocale = locale === 'ar' ? 'fr-DZ' : locale === 'en' ? 'en-US' : 'fr-FR'
   const formatted = new Intl.NumberFormat(numLocale).format(amount)
