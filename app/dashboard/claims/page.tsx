@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { io } from 'next/cache'
 import Link from 'next/link'
-import { ArrowRight, CheckCircle2, Plus } from 'lucide-react'
+import { ArrowRight, CalendarCheck2, CheckCircle2, Plus } from 'lucide-react'
 import { getServerLocale } from '@/lib/i18n-server'
 import { getDateLocale, tKey, type Locale } from '@/lib/translations'
 import { translateContractType } from '@/lib/gam-data'
@@ -31,6 +31,15 @@ type Claim = {
   }[]
 }
 
+type PreDeclarationInspection = {
+  declaration_id: string
+  confirmed_engineer_date: string
+  assigned_engineer_name: string | null
+  engineer_notes: string | null
+  priority_level: string
+  scheduled_at: string | null
+}
+
 type PreDeclaration = {
   declaration_id: string
   policy_id: string
@@ -42,6 +51,7 @@ type PreDeclaration = {
   submitted_at: string
   agency_name: string | null
   agency_email_sent_at: string | null
+  inspection?: PreDeclarationInspection | null
   documents: UploadedPreDeclarationDoc[]
   documents_error: boolean
 }
@@ -82,6 +92,9 @@ const UI: Record<
     sentOn: (d: string) => string
     pendingNotif: string
     sixDaysReminder: string
+    inspectionTitle: string
+    inspectionPriorityBadge: string
+    inspectionEngineer: string
     loadDocsErr: string
     footer: string
   }
@@ -125,6 +138,9 @@ const UI: Record<
     pendingNotif: 'En attente / non enregistrée',
     sixDaysReminder:
       'Rappel : vous disposez de 6 jours ouvrables pour vous présenter en agence GAM afin d’effectuer la déclaration officielle.',
+    inspectionTitle: 'Rendez-vous d’expertise GAM confirmé',
+    inspectionPriorityBadge: 'Traitement prioritaire',
+    inspectionEngineer: 'Expert assigné',
     loadDocsErr:
       'Impossible de charger les pièces justificatives pour le moment.',
     footer: 'Impact GAM · Espace client sécurisé',
@@ -168,6 +184,9 @@ const UI: Record<
     pendingNotif: 'Pending / not recorded',
     sixDaysReminder:
       'Reminder: you have 6 working days to visit your GAM agency to complete the official claim declaration.',
+    inspectionTitle: 'GAM Engineer Inspection Confirmed',
+    inspectionPriorityBadge: 'Priority handling',
+    inspectionEngineer: 'Assigned engineer',
     loadDocsErr: 'Unable to load supporting documents at the moment.',
     footer: 'Impact GAM · Secure customer portal',
   },
@@ -208,6 +227,9 @@ const UI: Record<
     pendingNotif: 'قيد الانتظار / غير مسجل',
     sixDaysReminder:
       'تذكير: لديك مهلة 6 أيام عمل للتوجه إلى وكالة GAM لإتمام التصريح الرسمي بالحادث.',
+    inspectionTitle: 'تم تأكيد موعد خبير السيارات لدى GAM',
+    inspectionPriorityBadge: 'معالجة ذات أولوية',
+    inspectionEngineer: 'الخبير المكلف',
     loadDocsErr: 'تعذر تحميل الوثائق المرفقة في الوقت الحالي.',
     footer: 'Impact GAM · فضاء الزبائن المؤمّن',
   },
@@ -274,13 +296,25 @@ export default async function ClaimsPage() {
     )
   }
 
+  const { data: inspectionData } = await supabase.rpc(
+    'get_my_pre_declaration_inspections'
+  )
+  const inspectionByDecl = new Map<string, PreDeclarationInspection>(
+    ((inspectionData || []) as PreDeclarationInspection[]).map((row) => [
+      row.declaration_id,
+      row,
+    ])
+  )
+
   const rawPreDeclarations = (preDeclarationData || []) as Omit<
     PreDeclaration,
-    'documents' | 'documents_error'
+    'documents' | 'documents_error' | 'inspection'
   >[]
 
   const preDeclarations: PreDeclaration[] = await Promise.all(
     rawPreDeclarations.map(async (declaration) => {
+      const inspection =
+        inspectionByDecl.get(declaration.declaration_id) || null
       const { data: documentData, error: documentError } = await supabase.rpc(
         'get_my_pre_declaration_documents',
         { p_declaration_id: declaration.declaration_id }
@@ -291,7 +325,12 @@ export default async function ClaimsPage() {
           `Document retrieval error for declaration ${declaration.declaration_id}:`,
           documentError.message
         )
-        return { ...declaration, documents: [], documents_error: true }
+        return {
+          ...declaration,
+          inspection,
+          documents: [],
+          documents_error: true,
+        }
       }
 
       const typedDocuments = (documentData || []) as UploadedPreDeclarationDoc[]
@@ -309,7 +348,7 @@ export default async function ClaimsPage() {
         })
       )
 
-      return { ...declaration, documents, documents_error: false }
+      return { ...declaration, inspection, documents, documents_error: false }
     })
   )
 
@@ -602,6 +641,44 @@ export default async function ClaimsPage() {
                             : ui.pendingNotif}
                         </span>
                       </div>
+
+                      {declaration.inspection && (
+                        <div className="mt-4 border border-[#BBD8BF] bg-[#EFF7ED] p-3.5 text-xs text-[#174B2D]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="flex items-center gap-1.5 font-bold">
+                              <CalendarCheck2
+                                className="h-4 w-4 text-[#176B3A]"
+                                aria-hidden="true"
+                              />
+                              <span>{ui.inspectionTitle}</span>
+                            </p>
+                            {declaration.inspection.priority_level ===
+                              'urgent' && (
+                              <span className="border border-red-300 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                                {ui.inspectionPriorityBadge}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-sm font-bold text-[#176B3A]">
+                            {new Date(
+                              `${declaration.inspection.confirmed_engineer_date}T00:00:00`
+                            ).toLocaleDateString(dateLocale)}
+                          </p>
+                          {declaration.inspection.assigned_engineer_name && (
+                            <p className="mt-1 text-xs text-[#26392D]">
+                              {ui.inspectionEngineer}:{' '}
+                              <span className="font-semibold">
+                                {declaration.inspection.assigned_engineer_name}
+                              </span>
+                            </p>
+                          )}
+                          {declaration.inspection.engineer_notes && (
+                            <p className="mt-1 text-xs text-[#526258]">
+                              {declaration.inspection.engineer_notes}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       <div className="mt-4 border-s-4 border-red-500 bg-red-50 p-3 text-xs text-red-800">
                         {ui.sixDaysReminder}

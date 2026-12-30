@@ -1,0 +1,3 @@
+# Placeholder so Docker COPY models ./models always succeeds.
+# Upload your trained severity_cnn.onnx, severity_meta.json, and damage_detector.onnx here
+# (or configure HF_MODEL_REPO in Hugging Face Space Variables).

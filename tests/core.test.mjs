@@ -48,6 +48,9 @@ test('No physical non-logical RTL Tailwind directional classes remain in app or 
     'app/staff/page.tsx',
     'app/staff/complaints/complaints-table-client.tsx',
     'app/staff/sync/policy-sync-client.tsx',
+    'app/staff/pre-declarations/ai-triage-panel.tsx',
+    'app/staff/pre-declarations/page.tsx',
+    'app/dashboard/claims/page.tsx',
     'app/dashboard/renewal-info-modal.tsx',
     'components/engagement-prompts.tsx',
     'components/notification-bell.tsx',
@@ -57,4 +60,62 @@ test('No physical non-logical RTL Tailwind directional classes remain in app or 
     const content = readFileSync(f, 'utf8')
     assert.equal(rx.test(content), false, `Found non-logical RTL class in ${f}`)
   }
+})
+
+test('Damage triage engine prioritizes Severe > Moderate > Minor, applies low-confidence safety gate, and skips Algerian Fri/Sat weekend', async () => {
+  const { computeDamageTriage, addAlgerianWorkingDays } = await import('../lib/damage-triage.ts')
+
+  // Thursday 2026-12-24 + 1 Algerian working day must skip Fri Dec 25 & Sat Dec 26 -> Sunday 2026-12-27
+  const nextWorkingDay = addAlgerianWorkingDays(1, new Date('2026-12-24T12:00:00Z'))
+  assert.equal(nextWorkingDay, '2026-12-27')
+
+  const severe = computeDamageTriage(
+    {
+      model_version: 'test-v1',
+      severity: 'severe',
+      confidence: 0.92,
+      probabilities: { no_damage: 0.01, minor: 0.02, moderate: 0.05, severe: 0.92 },
+      detections: [{ label: 'shattered_glass', confidence: 0.88, bbox_norm: [0.1, 0.1, 0.6, 0.6] }],
+      affected_area_pct: 25,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { insurancePack: 'Tous Risques', referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  const minor = computeDamageTriage(
+    {
+      model_version: 'test-v1',
+      severity: 'minor',
+      confidence: 0.89,
+      probabilities: { no_damage: 0.05, minor: 0.89, moderate: 0.05, severe: 0.01 },
+      detections: [{ label: 'scratch', confidence: 0.72, bbox_norm: [0.2, 0.2, 0.3, 0.3] }],
+      affected_area_pct: 1,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { insurancePack: 'Tous Risques', referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  const lowConf = computeDamageTriage(
+    {
+      model_version: 'test-v1',
+      severity: 'severe',
+      confidence: 0.42,
+      probabilities: { no_damage: 0.2, minor: 0.18, moderate: 0.2, severe: 0.42 },
+      detections: [],
+      affected_area_pct: 0,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  assert.equal(severe.priority_level, 'urgent')
+  assert.equal(severe.suggested_engineer_date, '2026-12-27')
+  assert.ok(severe.priority_score > minor.priority_score)
+  assert.ok(severe.estimated_refund_min_dzd > minor.estimated_refund_max_dzd)
+  assert.equal(lowConf.severity_level, 'manual_review')
+  assert.equal(lowConf.requires_manual_review, true)
+  assert.equal(lowConf.estimated_refund_min_dzd, null)
 })

@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated local reports (may include synthetic test credentials)
+/reports/
+
+# python cache
+__pycache__/
+*.pyc

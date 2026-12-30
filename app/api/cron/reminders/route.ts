@@ -103,12 +103,27 @@ export async function GET(request: Request) {
       else emailsSkipped++
     }
 
+    // Optional daily keep-warm ping for the free Hugging Face ONNX Space
+    let aiServiceWarmed = false
+    const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
+    if (aiServiceUrl) {
+      try {
+        const ping = await fetch(`${aiServiceUrl}/health`, {
+          signal: AbortSignal.timeout(10_000),
+        })
+        aiServiceWarmed = ping.ok
+      } catch {
+        aiServiceWarmed = false
+      }
+    }
+
     return NextResponse.json({
       success: true,
       run_date_algiers: payload.run_date_algiers,
       notifications_created: payload.created_count,
       emails_sent: emailsSent,
       emails_skipped: emailsSkipped,
+      ai_service_warmed: aiServiceWarmed,
     })
   } catch (err) {
     console.error('Cron reminders error:', err)
