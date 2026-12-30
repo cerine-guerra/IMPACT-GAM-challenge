@@ -19,6 +19,7 @@ import {
   type AngleSummary,
   type DamageDetection,
   type DamageSeverity,
+  type PricingBreakdown,
   type PriorityLevel,
 } from '@/lib/damage-triage'
 
@@ -77,6 +78,14 @@ const LABELS: Record<
     confidence: string
     priority: string
     estRange: string
+    repairEstimateLabel: string
+    gamRefundLabel: string
+    franchiseLabel: string
+    ceilingLabel: string
+    valeurVenaleCap: string
+    capAppliedBadge: string
+    totalLossAlert: string
+    coverageNotes: Record<PricingBreakdown['coverage_type'], string>
     estDisclaimer: string
     pendingValuation: string
     detectedParts: string
@@ -125,8 +134,28 @@ const LABELS: Record<
     confidence: 'Confiance',
     priority: 'Priorité file staff',
     estRange: 'Fourchette indicative de réparation / remboursement',
+    repairEstimateLabel: 'Coût estimé des réparations (atelier Algérie)',
+    gamRefundLabel: 'Indemnisation estimée GAM',
+    franchiseLabel: 'Franchise indicative',
+    ceilingLabel: 'Plafond contrat',
+    valeurVenaleCap: 'Valeur vénale (à dire d’expert)',
+    capAppliedBadge: 'Plafond contractuel atteint',
+    totalLossAlert:
+      'Alerte perte totale possible : l’expert GAM doit comparer les réparations à la valeur vénale du véhicule.',
+    coverageNotes: {
+      all_risks:
+        'Couverture Tous Risques : prise en charge jusqu’à la valeur vénale (hors vétusté éventuelle sur pièces d’usure).',
+      intermediate_damage:
+        'Couverture intermédiaire plafonnée selon les conditions particulières.',
+      collision_third_party:
+        'Dommages Collision : valable uniquement en cas de choc avec un tiers identifié (plafond contractuel appliqué).',
+      rc_glass:
+        'RC + Bris de glace : couverture directe limitée au vitrage si responsable ; réparation totale récupérable via recours si tiers responsable.',
+      rc_only:
+        'Responsabilité Civile uniquement : 0 DZD en cas de faute (couvre les tiers) ; réparation complète via recours si non responsable.',
+    },
     estDisclaimer:
-      'Estimation indicative (tarif démo) · Validation finale réservée exclusivement à l’expert automobile GAM.',
+      'Estimation indicative (barème Algérie démo · Ordonnance 95-07) · Validation finale réservée à l’expert automobile GAM.',
     pendingValuation: 'Vérification manuelle requise avant estimation',
     detectedParts: 'Zones / dommages repérés',
     noBoxes: 'Aucune zone localisée supplémentaire',
@@ -192,8 +221,28 @@ const LABELS: Record<
     confidence: 'Confidence',
     priority: 'Staff queue priority',
     estRange: 'Indicative repair / refund range',
+    repairEstimateLabel: 'Estimated workshop repair cost (Algeria)',
+    gamRefundLabel: 'Estimated GAM payout',
+    franchiseLabel: 'Indicative deductible',
+    ceilingLabel: 'Policy ceiling',
+    valeurVenaleCap: 'Market value (valeur vénale by expert)',
+    capAppliedBadge: 'Contract ceiling reached',
+    totalLossAlert:
+      'Possible total loss (perte totale): GAM expert must compare repair cost against the vehicle’s valeur vénale.',
+    coverageNotes: {
+      all_risks:
+        'All-Risks coverage: indemnified up to expert-assessed valeur vénale (minus any applicable parts depreciation / vétusté).',
+      intermediate_damage:
+        'Intermediate damage pack capped per policy schedule (Conditions Particulières).',
+      collision_third_party:
+        'Collision cover: valid only with an identified third party (contractual cap applied).',
+      rc_glass:
+        'RC + Glass only: direct cover limited to shattered glass if at fault; full repair recoverable via opposing insurer (recours) if not at fault.',
+      rc_only:
+        'Third-Party Liability (RC) only: 0 DZD own-vehicle cover if at fault; full repair recoverable via recours if third party is at fault.',
+    },
     estDisclaimer:
-      'Advisory estimate only (demo tariff) · Final valuation remains exclusively with the GAM claims engineer.',
+      'Advisory estimate (Algeria market tariff · Ordonnance 95-07) · Final valuation belongs exclusively to the certified GAM expert.',
     pendingValuation: 'Manual staff check required before estimate',
     detectedParts: 'Detected damage regions',
     noBoxes: 'No localized bounding boxes returned',
@@ -259,8 +308,28 @@ const LABELS: Record<
     confidence: 'نسبة الثقة',
     priority: 'أولوية المعالجة',
     estRange: 'النطاق التقديري للتعويض / الإصلاح',
+    repairEstimateLabel: 'التكلفة التقديرية للإصلاح (السوق الجزائري)',
+    gamRefundLabel: 'التعويض التقديري من GAM',
+    franchiseLabel: 'الاقتطاع التعاقدي (Franchise)',
+    ceilingLabel: 'سقف التغطية',
+    valeurVenaleCap: 'القيمة السوقية (تقدير الخبير)',
+    capAppliedBadge: 'تم بلوغ سقف العقد',
+    totalLossAlert:
+      'تنبيه خسارة كلية محتملة: يجب على خبير GAM مقارنة تكلفة الإصلاح بالقيمة السوقية للمركبة.',
+    coverageNotes: {
+      all_risks:
+        'تغطية شاملة (جميع الأخطار): تعويض يصل إلى القيمة السوقية للمركبة (بعد خصم نسبة الاستهلاك عند الاقتضاء).',
+      intermediate_damage:
+        'تغطية أضرار متوسطة خاضعة للسقف والاقتطاع المحددين في الشروط الخاصة للعقد.',
+      collision_third_party:
+        'أضرار التصادم: تُطبق فقط عند التصادم مع طرف ثالث محدد الهوية (مع تطبيق السقف التعاقدي).',
+      rc_glass:
+        'مسؤولية مدنية + كسر الزجاج: التغطية المباشرة تقتصر على الزجاج في حالة الخطأ؛ يُعوّض الإصلاح الكامل عبر الرجوع على التأمين المنافس عند عدم المسؤولية.',
+      rc_only:
+        'مسؤولية مدنية فقط: 0 دج للسيارة المؤمنة في حالة الخطأ (تغطي الغير فقط)؛ يُعوّض الإصلاح الكامل عبر الرجوع عند مسؤولية الطرف الآخر.',
+    },
     estDisclaimer:
-      'تقدير استرشادي فقط (تسعيرة تجريبية) · التقييم النهائي يعود حصرياً لخبير السيارات لدى GAM.',
+      'تقدير استرشادي (مرجع السوق الجزائري · الأمر 95-07) · التقييم النهائي يعود حصرياً لخبير السيارات المعتمد لدى GAM.',
     pendingValuation: 'مراجعة بشرية مطلوبة قبل التقدير',
     detectedParts: 'الأضرار المرصودة في الصورة',
     noBoxes: 'لا توجد مربعات ضرر إضافية محددة',
@@ -464,6 +533,14 @@ export default function AiTriagePanel({
       ? rawDriveability
       : null
 
+  const rawBreakdown = assessment?.probabilities?._pricing_breakdown
+  const pricingBreakdown: PricingBreakdown | null =
+    rawBreakdown &&
+    typeof rawBreakdown === 'object' &&
+    'repair_cost_min_dzd' in rawBreakdown
+      ? (rawBreakdown as PricingBreakdown)
+      : null
+
   return (
     <section className="mt-5 border border-[#CFE0D2] bg-[#F7FAF7] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCE8DE] pb-3">
@@ -600,21 +677,83 @@ export default function AiTriagePanel({
               </div>
 
               <div className="border border-[#E8DCA8] bg-[#FBF8EB] p-3">
-                <p className="text-[11px] font-semibold uppercase text-[#80691C]">
-                  {ui.estRange}
-                </p>
-                {assessment.estimated_refund_min_dzd !== null &&
-                assessment.estimated_refund_max_dzd !== null ? (
-                  <p className="mt-1 text-base font-bold text-[#174B2D]">
-                    {formatDzd(assessment.estimated_refund_min_dzd, locale)} –{' '}
-                    {formatDzd(assessment.estimated_refund_max_dzd, locale)}
-                  </p>
+                {pricingBreakdown ? (
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase text-[#617266]">
+                        {ui.repairEstimateLabel}
+                        {pricingBreakdown.vehicle_make
+                          ? ` · ${pricingBreakdown.vehicle_make}`
+                          : ''}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-[#17251C]">
+                        {formatDzd(pricingBreakdown.repair_cost_min_dzd, locale)} –{' '}
+                        {formatDzd(pricingBreakdown.repair_cost_max_dzd, locale)}
+                      </p>
+                    </div>
+
+                    <div className="border-t border-[#E8DCA8] pt-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <p className="text-[11px] font-semibold uppercase text-[#80691C]">
+                          {ui.gamRefundLabel} ({pricingBreakdown.policy_pack_label})
+                        </p>
+                        {pricingBreakdown.cap_applied && (
+                          <span className="border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            {ui.capAppliedBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-base font-bold text-[#174B2D]">
+                        {pricingBreakdown.estimated_refund_min_dzd ===
+                        pricingBreakdown.estimated_refund_max_dzd
+                          ? formatDzd(
+                              pricingBreakdown.estimated_refund_max_dzd,
+                              locale
+                            )
+                          : `${formatDzd(pricingBreakdown.estimated_refund_min_dzd, locale)} – ${formatDzd(pricingBreakdown.estimated_refund_max_dzd, locale)}`}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#526258]">
+                        {ui.franchiseLabel}:{' '}
+                        <strong>
+                          {formatDzd(pricingBreakdown.franchise_dzd, locale)}
+                        </strong>{' '}
+                        · {ui.ceilingLabel}:{' '}
+                        <strong>
+                          {pricingBreakdown.ceiling_dzd === null
+                            ? ui.valeurVenaleCap
+                            : formatDzd(pricingBreakdown.ceiling_dzd, locale)}
+                        </strong>
+                      </p>
+                      <p className="mt-1 text-[11px] leading-4 text-[#736120]">
+                        {ui.coverageNotes[pricingBreakdown.coverage_type]}
+                      </p>
+                    </div>
+
+                    {pricingBreakdown.possible_total_loss && (
+                      <div className="border border-red-300 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-800">
+                        {ui.totalLossAlert}
+                      </div>
+                    )}
+                  </div>
                 ) : (
-                  <p className="mt-1 text-xs font-semibold text-[#80691C]">
-                    {ui.pendingValuation}
-                  </p>
+                  <>
+                    <p className="text-[11px] font-semibold uppercase text-[#80691C]">
+                      {ui.estRange}
+                    </p>
+                    {assessment.estimated_refund_min_dzd !== null &&
+                    assessment.estimated_refund_max_dzd !== null ? (
+                      <p className="mt-1 text-base font-bold text-[#174B2D]">
+                        {formatDzd(assessment.estimated_refund_min_dzd, locale)} –{' '}
+                        {formatDzd(assessment.estimated_refund_max_dzd, locale)}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs font-semibold text-[#80691C]">
+                        {ui.pendingValuation}
+                      </p>
+                    )}
+                  </>
                 )}
-                <p className="mt-1 text-[11px] leading-4 text-[#736120]">
+                <p className="mt-1.5 text-[10px] leading-4 text-[#736120]">
                   {ui.estDisclaimer}
                 </p>
               </div>

@@ -174,17 +174,17 @@ export async function POST(request: Request) {
 
     const { data: declRow } = await admin
       .from('pre_declarations')
-      .select('id, policy_id, policies(insurance_pack)')
+      .select('id, policy_id, policies(insurance_pack, vehicle_make)')
       .eq('id', declarationId)
       .maybeSingle()
 
     const policyRel = declRow?.policies as
-      | { insurance_pack?: string | null }
-      | { insurance_pack?: string | null }[]
+      | { insurance_pack?: string | null; vehicle_make?: string | null }
+      | { insurance_pack?: string | null; vehicle_make?: string | null }[]
       | null
-    const insurancePack = Array.isArray(policyRel)
-      ? policyRel[0]?.insurance_pack
-      : policyRel?.insurance_pack
+    const policyInfo = Array.isArray(policyRel) ? policyRel[0] : policyRel
+    const insurancePack = policyInfo?.insurance_pack
+    const vehicleMake = policyInfo?.vehicle_make
 
     // Run ONNX inference across every selected angle sequentially to keep Vercel RAM flat
     const angleResults: {
@@ -222,16 +222,20 @@ export async function POST(request: Request) {
     const { primaryDocumentId, fusedInference } =
       aggregateMultiAngleInference(angleResults)
 
-    // Run separate deterministic tight DZD pricing, priority score & Algerian SLA calculator
-    const triage = computeDamageTriage(fusedInference, { insurancePack })
+    // Run separate deterministic Algerian repair + GAM coverage/ceiling & SLA calculator
+    const triage = computeDamageTriage(fusedInference, {
+      insurancePack,
+      vehicleMake,
+    })
 
-    // Persist multi-angle & driveability metadata cleanly inside probabilities JSON (zero schema break)
+    // Persist multi-angle, driveability & pricing breakdown metadata inside probabilities JSON (zero schema break)
     const storedProbabilities = {
       ...fusedInference.probabilities,
       _angles_analyzed: fusedInference.angles_analyzed ?? 1,
       _angle_summaries: fusedInference.angle_summaries ?? [],
       _driveability_status: triage.driveability_status,
       _immobilizing_reasons: triage.immobilizing_reasons,
+      _pricing_breakdown: triage.pricing_breakdown,
     }
 
     const { data: saved, error: saveErr } = await supabase.rpc(

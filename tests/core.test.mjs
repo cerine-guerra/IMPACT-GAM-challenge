@@ -234,3 +234,67 @@ test('Driveability prioritization escalates shattered_glass and flat_tire to URG
   assert.ok(flatTire.priority_score > brokenLamp.priority_score)
   assert.ok(brokenLamp.priority_score > scratchOnly.priority_score)
 })
+
+test('Algerian pricing engine produces realistic severe repair costs (>= 550k DZD) and applies GAM pack ceilings & franchises', async () => {
+  const { computeDamageTriage } = await import('../lib/damage-triage.ts')
+
+  const heavyCrashInference = {
+    model_version: 'v2-yolo11s',
+    // Even if severity CNN predicts borderline moderate with heavy multi-part YOLO detections, must escalate to severe
+    severity: 'moderate',
+    confidence: 0.88,
+    probabilities: { no_damage: 0.01, minor: 0.04, moderate: 0.57, severe: 0.38 },
+    detections: [
+      { label: 'shattered_glass', confidence: 0.89, bbox_norm: [0.1, 0.1, 0.5, 0.4] },
+      { label: 'broken_lamp', confidence: 0.84, bbox_norm: [0.5, 0.3, 0.7, 0.5] },
+      { label: 'dent', confidence: 0.71, bbox_norm: [0.2, 0.4, 0.6, 0.8] },
+      { label: 'dent', confidence: 0.62, bbox_norm: [0.6, 0.4, 0.9, 0.8] },
+      { label: 'crack', confidence: 0.55, bbox_norm: [0.3, 0.5, 0.5, 0.7] },
+    ],
+    affected_area_pct: 32,
+    image_quality_ok: true,
+    quality_warnings: [],
+  }
+
+  const tousRisques = computeDamageTriage(heavyCrashInference, {
+    insurancePack: 'Pack Tous Risques',
+    vehicleMake: 'Volkswagen',
+  })
+  const collision = computeDamageTriage(heavyCrashInference, {
+    insurancePack: 'Pack Collision',
+    vehicleMake: 'Fiat',
+  })
+  const rcGlass = computeDamageTriage(heavyCrashInference, {
+    insurancePack: 'Pack RC + Bris de glace',
+    vehicleMake: 'Fiat',
+  })
+  const rcOnly = computeDamageTriage(heavyCrashInference, {
+    insurancePack: 'Pack Base',
+    vehicleMake: 'Renault',
+  })
+
+  // Must escalate to severe and produce realistic Algerian severe workshop cost (not 160k DZD!)
+  assert.equal(tousRisques.severity_level, 'severe')
+  assert.ok(
+    tousRisques.repair_cost_min_dzd >= 650000,
+    `Severe repair min too low: ${tousRisques.repair_cost_min_dzd}`
+  )
+  assert.equal(tousRisques.pricing_breakdown.possible_total_loss, true)
+  assert.equal(tousRisques.pricing_breakdown.franchise_dzd, 15000)
+  assert.equal(tousRisques.pricing_breakdown.ceiling_dzd, null)
+
+  // Pack Collision must show full repair cost (~700k+) but cap GAM refund at 350,000 DZD
+  assert.ok(collision.repair_cost_min_dzd >= 600000)
+  assert.equal(collision.estimated_refund_max_dzd, 350000)
+  assert.equal(collision.pricing_breakdown.cap_applied, true)
+
+  // Pack RC + Bris de glace must show full repair cost but direct own-fault refund limited to glass (<= 90k)
+  assert.ok(rcGlass.repair_cost_min_dzd >= 600000)
+  assert.ok(rcGlass.estimated_refund_max_dzd > 0 && rcGlass.estimated_refund_max_dzd <= 90000)
+  assert.equal(rcGlass.pricing_breakdown.recours_eligible_if_not_at_fault, true)
+
+  // Pack Base (RC only) must show full repair cost, 0 DZD direct own-fault payout, and recours eligible
+  assert.ok(rcOnly.repair_cost_min_dzd >= 600000)
+  assert.equal(rcOnly.estimated_refund_max_dzd, 0)
+  assert.equal(rcOnly.pricing_breakdown.recours_eligible_if_not_at_fault, true)
+})
