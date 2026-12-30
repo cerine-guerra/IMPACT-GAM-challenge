@@ -103,9 +103,12 @@ export async function GET(request: Request) {
       else emailsSkipped++
     }
 
-    // Optional daily keep-warm ping for the free Hugging Face ONNX Space
+    // Optional daily keep-warm ping only when an external AI Space is explicitly enabled
     let aiServiceWarmed = false
-    const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
+    const aiServiceUrl =
+      process.env.AI_USE_EXTERNAL_SPACE === 'true'
+        ? process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
+        : ''
     if (aiServiceUrl) {
       try {
         const ping = await fetch(`${aiServiceUrl}/health`, {

@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import {
-  checkRateLimit,
-  verifySameOrigin,
-} from '@/lib/api-security'
+import { checkRateLimit, verifySameOrigin } from '@/lib/api-security'
 import {
   computeDamageTriage,
   type CnnInferenceResult,
 } from '@/lib/damage-triage'
+import { runLocalOnnxDamageInference } from '@/lib/onnx-damage-inference'
+
+export const maxDuration = 60
 
 const ALLOWED_IMAGE_MIME = new Set([
   'image/jpeg',
@@ -42,20 +42,6 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: 'Too many AI assessment requests. Please wait a moment.' },
       { status: 429 }
-    )
-  }
-
-  const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
-  const aiServiceSecret = process.env.AI_SERVICE_SECRET?.trim()
-
-  if (!aiServiceUrl) {
-    return NextResponse.json(
-      {
-        error:
-          'AI_SERVICE_URL is not configured yet. Deploy ml/hf_space to Hugging Face Spaces and add AI_SERVICE_URL + AI_SERVICE_SECRET in Vercel.',
-        code: 'AI_SERVICE_NOT_CONFIGURED',
-      },
-      { status: 503 }
     )
   }
 
@@ -134,43 +120,37 @@ export async function POST(request: Request) {
       )
     }
 
-    // Forward image bytes in memory to the stateless Hugging Face ONNX Space
-    const form = new FormData()
-    form.append(
-      'file',
-      new Blob([await fileBlob.arrayBuffer()], {
-        type: docRow.mime_type || 'image/jpeg',
-      }),
-      docRow.file_name || 'accident.jpg'
-    )
+    const imageBuffer = Buffer.from(await fileBlob.arrayBuffer())
 
-    const headers: Record<string, string> = {}
-    if (aiServiceSecret) {
-      headers.Authorization = `Bearer ${aiServiceSecret}`
-    }
+    // Run native in-process ONNX Runtime inference (Severity CNN + CarDD YOLOv8n),
+    // with optional external FastAPI Space support if AI_USE_EXTERNAL_SPACE=true
+    let inference: CnnInferenceResult
+    const useExternalSpace = process.env.AI_USE_EXTERNAL_SPACE === 'true'
+    const aiServiceUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/$/, '')
+    const aiServiceSecret = process.env.AI_SERVICE_SECRET?.trim()
 
-    const aiRes = await fetch(`${aiServiceUrl}/analyze`, {
-      method: 'POST',
-      headers,
-      body: form,
-      signal: AbortSignal.timeout(45_000),
-    })
-
-    if (!aiRes.ok) {
-      const detail = await aiRes.text().catch(() => '')
-      console.error('HF Space inference error:', aiRes.status, detail)
-      return NextResponse.json(
-        {
-          error:
-            aiRes.status === 503
-              ? 'AI model is waking up or not uploaded yet. Please retry in 15 seconds.'
-              : `AI inference service error (HTTP ${aiRes.status}).`,
-        },
-        { status: 502 }
+    if (useExternalSpace && aiServiceUrl) {
+      const form = new FormData()
+      form.append(
+        'file',
+        new Blob([imageBuffer], { type: docRow.mime_type || 'image/jpeg' }),
+        docRow.file_name || 'accident.jpg'
       )
+      const headers: Record<string, string> = {}
+      if (aiServiceSecret) headers.Authorization = `Bearer ${aiServiceSecret}`
+      const aiRes = await fetch(`${aiServiceUrl}/analyze`, {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: AbortSignal.timeout(45_000),
+      })
+      if (!aiRes.ok) {
+        throw new Error(`External AI service error (HTTP ${aiRes.status})`)
+      }
+      inference = (await aiRes.json()) as CnnInferenceResult
+    } else {
+      inference = await runLocalOnnxDamageInference(imageBuffer)
     }
-
-    const inference = (await aiRes.json()) as CnnInferenceResult
 
     // Run separate deterministic DZD pricing, priority score & Algerian SLA calculator
     const triage = computeDamageTriage(inference, { insurancePack })
@@ -212,7 +192,12 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('AI damage assessment error:', err)
     return NextResponse.json(
-      { error: 'Internal server error during AI damage assessment' },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Internal server error during AI damage assessment',
+      },
       { status: 500 }
     )
   }
