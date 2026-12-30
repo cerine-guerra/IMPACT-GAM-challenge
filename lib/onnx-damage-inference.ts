@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import sharp from 'sharp'
-import * as ort from 'onnxruntime-node'
+import type * as OrtTypes from 'onnxruntime-node'
 import type { CnnInferenceResult, DamageDetection } from './damage-triage'
 
 const DEFAULT_MODELS_BASE_URL =
@@ -41,9 +41,10 @@ const DEFAULT_META: SeverityMeta = {
 }
 
 // Warm-instance singletons across requests in Vercel/Node
+let cachedOrt: typeof OrtTypes | null = null
 let cachedMeta: SeverityMeta | null = null
-let cachedSeveritySession: ort.InferenceSession | null = null
-let cachedDetectorSession: ort.InferenceSession | null = null
+let cachedSeveritySession: OrtTypes.InferenceSession | null = null
+let cachedDetectorSession: OrtTypes.InferenceSession | null = null
 let initPromise: Promise<void> | null = null
 
 function getModelsBaseUrl(): string {
@@ -93,12 +94,14 @@ async function ensureFileCached(fileName: string): Promise<string> {
 }
 
 async function ensureModelsLoaded(): Promise<{
+  ort: typeof OrtTypes
   meta: SeverityMeta
-  severitySession: ort.InferenceSession
-  detectorSession: ort.InferenceSession | null
+  severitySession: OrtTypes.InferenceSession
+  detectorSession: OrtTypes.InferenceSession | null
 }> {
-  if (cachedSeveritySession && cachedMeta) {
+  if (cachedOrt && cachedSeveritySession && cachedMeta) {
     return {
+      ort: cachedOrt,
       meta: cachedMeta,
       severitySession: cachedSeveritySession,
       detectorSession: cachedDetectorSession,
@@ -107,11 +110,13 @@ async function ensureModelsLoaded(): Promise<{
 
   if (!initPromise) {
     initPromise = (async () => {
-      const [metaPath, sevPath, detPath] = await Promise.all([
+      const [ortMod, metaPath, sevPath, detPath] = await Promise.all([
+        import('onnxruntime-node'),
         ensureFileCached('severity_meta.json').catch(() => null),
         ensureFileCached('severity_cnn.onnx'),
         ensureFileCached('damage_detector.onnx').catch(() => null),
       ])
+      cachedOrt = ortMod
 
       if (metaPath) {
         try {
@@ -124,21 +129,21 @@ async function ensureModelsLoaded(): Promise<{
         cachedMeta = DEFAULT_META
       }
 
-      const sessionOpts: ort.InferenceSession.SessionOptions = {
+      const sessionOpts: OrtTypes.InferenceSession.SessionOptions = {
         executionProviders: ['cpu'],
         intraOpNumThreads: 2,
         interOpNumThreads: 1,
         graphOptimizationLevel: 'basic',
       }
 
-      cachedSeveritySession = await ort.InferenceSession.create(
+      cachedSeveritySession = await ortMod.InferenceSession.create(
         sevPath,
         sessionOpts
       )
 
       if (detPath) {
         try {
-          cachedDetectorSession = await ort.InferenceSession.create(
+          cachedDetectorSession = await ortMod.InferenceSession.create(
             detPath,
             sessionOpts
           )
@@ -155,11 +160,12 @@ async function ensureModelsLoaded(): Promise<{
 
   await initPromise
 
-  if (!cachedSeveritySession || !cachedMeta) {
+  if (!cachedOrt || !cachedSeveritySession || !cachedMeta) {
     throw new Error('Severity CNN ONNX session failed to initialize')
   }
 
   return {
+    ort: cachedOrt,
     meta: cachedMeta,
     severitySession: cachedSeveritySession,
     detectorSession: cachedDetectorSession,
@@ -249,9 +255,10 @@ function nms(
 }
 
 async function runSeverityModel(
+  ort: typeof OrtTypes,
   orientedBuffer: Buffer,
   meta: SeverityMeta,
-  session: ort.InferenceSession
+  session: OrtTypes.InferenceSession
 ) {
   const sz = meta.img_size || 256
   const { data } = await sharp(orientedBuffer)
@@ -304,10 +311,11 @@ async function runSeverityModel(
 }
 
 async function runCarddDetector(
+  ort: typeof OrtTypes,
   orientedBuffer: Buffer,
   origWidth: number,
   origHeight: number,
-  session: ort.InferenceSession | null
+  session: OrtTypes.InferenceSession | null
 ): Promise<{ detections: DamageDetection[]; affectedAreaPct: number }> {
   if (!session) return { detections: [], affectedAreaPct: 0 }
 
@@ -440,7 +448,7 @@ export async function runLocalOnnxDamageInference(
   imageBuffer: Buffer
 ): Promise<CnnInferenceResult> {
   const t0 = performance.now()
-  const { meta, severitySession, detectorSession } = await ensureModelsLoaded()
+  const { ort, meta, severitySession, detectorSession } = await ensureModelsLoaded()
 
   // Apply EXIF orientation once and get true dimensions
   const oriented = await sharp(imageBuffer)
@@ -453,8 +461,8 @@ export async function runLocalOnnxDamageInference(
 
   const [quality, sevRes, detRes] = await Promise.all([
     assessImageQuality(oriented.data, origWidth, origHeight),
-    runSeverityModel(oriented.data, meta, severitySession),
-    runCarddDetector(oriented.data, origWidth, origHeight, detectorSession),
+    runSeverityModel(ort, oriented.data, meta, severitySession),
+    runCarddDetector(ort, oriented.data, origWidth, origHeight, detectorSession),
   ])
 
   const inferenceMs = Math.round(performance.now() - t0)
