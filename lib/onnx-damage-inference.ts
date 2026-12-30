@@ -11,7 +11,7 @@ import type { CnnInferenceResult, DamageDetection } from './damage-triage'
 const DEFAULT_MODELS_BASE_URL =
   'https://huggingface.co/spaces/cerine-guerra/impact-gam-damage-ai/resolve/main/models'
 
-const CACHE_DIR = path.join(os.tmpdir(), 'impact-gam-models')
+const CACHE_DIR = path.join(os.tmpdir(), 'impact-gam-models-v2-yolo11s')
 
 const DETECTOR_CLASSES = [
   'dent',
