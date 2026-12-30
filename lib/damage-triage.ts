@@ -22,6 +22,8 @@ export type PriorityLevel =
   | 'low'
   | 'manual_review'
 
+export type DriveabilityStatus = 'immobilized' | 'restricted' | 'driveable'
+
 export type DamageDetection = {
   label:
     | 'dent'
@@ -71,6 +73,8 @@ export type DamageTriageResult = {
   recommended_sla_hours: number
   suggested_engineer_date: string // YYYY-MM-DD (Africa/Algiers working day, skipping Fri/Sat)
   requires_manual_review: boolean
+  driveability_status: DriveabilityStatus
+  immobilizing_reasons: string[]
 }
 
 const SEVERITY_RANK: Record<'no_damage' | 'minor' | 'moderate' | 'severe', number> = {
@@ -319,8 +323,49 @@ export function aggregateMultiAngleInference(
 }
 
 /**
+ * Safety & Driveability Prioritization Rule:
+ * - Immobilizing damages (shattered windshield/glass, flat/missing wheel, or severe structural crash)
+ *   make the car unsafe or impossible to drive -> automatic URGENT priority (24h / 1 working day).
+ * - Safety-restricted damages (broken headlight/tail lamp) -> minimum HIGH priority (48h / 2 working days).
+ * - Cosmetic / driveable damages (scratches, light dents, surface cracks) -> vehicle remains driveable,
+ *   routed to standard SLA so GAM engineers attend immobilized cars first.
+ */
+export function assessDriveability(
+  effectiveSeverity: 'no_damage' | 'minor' | 'moderate' | 'severe',
+  detections: DamageDetection[],
+  partLabels: string[]
+): { status: DriveabilityStatus; reasons: string[] } {
+  const reasons = new Set<string>()
+
+  const hasConfident = (label: string, minConf: number) =>
+    detections.some((d) => d.label === label && d.confidence >= minConf) ||
+    partLabels.includes(label)
+
+  if (effectiveSeverity === 'severe') {
+    reasons.add('severe_structural_damage')
+  }
+  if (hasConfident('shattered_glass', 0.35)) {
+    reasons.add('shattered_glass')
+  }
+  if (hasConfident('flat_tire', 0.35)) {
+    reasons.add('flat_tire')
+  }
+
+  if (reasons.size > 0) {
+    return { status: 'immobilized', reasons: Array.from(reasons) }
+  }
+
+  if (hasConfident('broken_lamp', 0.35)) {
+    return { status: 'restricted', reasons: ['broken_lamp'] }
+  }
+
+  return { status: 'driveable', reasons: [] }
+}
+
+/**
  * Core separate function: maps CNN inference output (single or multi-angle) + policy pack
- * into a TIGHT indicative DZD refund range (+/-15% to +/-20%), priority score, and earliest GAM engineer date.
+ * into a TIGHT indicative DZD refund range (+/-14% to +/-18%), driveability-weighted priority score,
+ * and earliest GAM engineer date.
  */
 export function computeDamageTriage(
   inference: CnnInferenceResult,
@@ -358,12 +403,15 @@ export function computeDamageTriage(
         options?.referenceDate
       ),
       requires_manual_review: true,
+      driveability_status: 'restricted',
+      immobilizing_reasons: ['manual_review'],
     }
   }
 
   const effectiveSeverity = resolveAngleEffectiveSeverity(inference)
+  const driveability = assessDriveability(effectiveSeverity, detections, partLabels)
   const baseMid = GAM_DEMO_TARIFF_V1.baseMidpointDzd[effectiveSeverity]
-  const sla = GAM_DEMO_TARIFF_V1.slaPolicy[effectiveSeverity]
+  const baseSla = GAM_DEMO_TARIFF_V1.slaPolicy[effectiveSeverity]
   const packFactor = getPolicyPackMultiplier(options?.insurancePack)
 
   // Itemized additive adjustment from detected parts (capped at 5 parts)
@@ -383,39 +431,45 @@ export function computeDamageTriage(
 
   if (effectiveSeverity !== 'no_damage') {
     const midpoint = (baseMid + partAddon * 0.65) * packFactor * areaFactor
-    // Tight band: +/-14% when confidence >= 0.85 or multi-angle, +/-18% otherwise
     const multiAngle = (inference.angles_analyzed || 1) >= 2
     const spread = confidence >= 0.85 || multiAngle ? 0.14 : 0.18
     estMin = Math.max(10000, roundToNearest5000(midpoint * (1 - spread)))
     estMax = Math.max(estMin + 10000, roundToNearest5000(midpoint * (1 + spread)))
   }
 
-  const hasHighImpactPart = detections.some(
-    (d) =>
-      (d.label === 'shattered_glass' || d.label === 'broken_lamp') &&
-      d.confidence >= 0.4
-  )
+  // Driveability-first prioritization:
+  // Immobilized cars (shattered glass, flat/missing wheel, severe structural damage) ALWAYS jump to URGENT (24h / 1 working day)
+  let priorityLevel: PriorityLevel = baseSla.priority
+  let slaHours: number = baseSla.slaHours
+  let workingDays: number = baseSla.workingDays
+  let priorityScore: number = baseSla.baseScore
 
-  let priorityScore: number = sla.baseScore
-  if (effectiveSeverity === 'severe') {
+  if (driveability.status === 'immobilized') {
+    priorityLevel = 'urgent'
+    slaHours = 24
+    workingDays = 1
     priorityScore = Math.min(
       100,
-      Math.round(sla.baseScore + confidence * 6 + Math.min(2, partLabels.length))
-    )
-  } else if (effectiveSeverity === 'moderate') {
-    priorityScore = Math.min(
-      85,
       Math.round(
-        sla.baseScore +
-          (hasHighImpactPart ? 6 : 0) +
-          Math.min(5, partLabels.length * 2)
+        (effectiveSeverity === 'severe' ? 94 : 90) +
+          Math.min(4, driveability.reasons.length * 2) +
+          confidence * 2
       )
     )
+  } else if (driveability.status === 'restricted') {
+    // Broken lamp -> safety hazard at night -> HIGH priority (48h / 2 working days)
+    priorityLevel = 'high'
+    slaHours = 48
+    workingDays = 2
+    priorityScore = Math.min(86, Math.round(78 + Math.min(6, partLabels.length * 2)))
+  } else if (effectiveSeverity === 'moderate') {
+    priorityScore = Math.min(76, Math.round(66 + Math.min(8, partLabels.length * 2)))
   } else if (effectiveSeverity === 'minor') {
-    priorityScore = Math.min(
-      55,
-      Math.round(sla.baseScore + Math.min(8, partLabels.length * 2))
-    )
+    // Purely driveable cosmetic damage (scratch / small dent) -> lower priority so immobilized cars come first
+    priorityLevel = 'normal'
+    slaHours = 120
+    workingDays = 5
+    priorityScore = Math.min(48, Math.round(36 + Math.min(8, partLabels.length * 2)))
   }
 
   return {
@@ -424,14 +478,16 @@ export function computeDamageTriage(
     estimated_refund_min_dzd: estMin,
     estimated_refund_max_dzd: estMax,
     tariff_version: GAM_DEMO_TARIFF_V1.version,
-    priority_level: sla.priority,
+    priority_level: priorityLevel,
     priority_score: priorityScore,
-    recommended_sla_hours: sla.slaHours,
+    recommended_sla_hours: slaHours,
     suggested_engineer_date: addAlgerianWorkingDays(
-      sla.workingDays,
+      workingDays,
       options?.referenceDate
     ),
     requires_manual_review: false,
+    driveability_status: driveability.status,
+    immobilizing_reasons: driveability.reasons,
   }
 }
 

@@ -170,5 +170,67 @@ test('Multi-angle AI fusion selects worst severity across angles and picks highe
 
   const triage = computeDamageTriage(fusedInference, { insurancePack: 'Tous Risques' })
   assert.equal(triage.priority_level, 'urgent')
+  assert.equal(triage.driveability_status, 'immobilized')
   assert.ok(triage.estimated_refund_max_dzd <= triage.estimated_refund_min_dzd * 1.45)
+})
+
+test('Driveability prioritization escalates shattered_glass and flat_tire to URGENT (24h) while keeping scratches driveable (Normal)', async () => {
+  const { computeDamageTriage } = await import('../lib/damage-triage.ts')
+
+  const flatTire = computeDamageTriage(
+    {
+      model_version: 'v1',
+      severity: 'minor',
+      confidence: 0.9,
+      probabilities: { no_damage: 0.02, minor: 0.9, moderate: 0.06, severe: 0.02 },
+      detections: [{ label: 'flat_tire', confidence: 0.85, bbox_norm: [0.1, 0.5, 0.3, 0.8] }],
+      affected_area_pct: 6,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  const brokenLamp = computeDamageTriage(
+    {
+      model_version: 'v1',
+      severity: 'minor',
+      confidence: 0.9,
+      probabilities: { no_damage: 0.02, minor: 0.9, moderate: 0.06, severe: 0.02 },
+      detections: [{ label: 'broken_lamp', confidence: 0.78, bbox_norm: [0.1, 0.3, 0.25, 0.5] }],
+      affected_area_pct: 4,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  const scratchOnly = computeDamageTriage(
+    {
+      model_version: 'v1',
+      severity: 'minor',
+      confidence: 0.9,
+      probabilities: { no_damage: 0.04, minor: 0.9, moderate: 0.04, severe: 0.02 },
+      detections: [{ label: 'scratch', confidence: 0.8, bbox_norm: [0.2, 0.3, 0.4, 0.4] }],
+      affected_area_pct: 2,
+      image_quality_ok: true,
+      quality_warnings: [],
+    },
+    { referenceDate: new Date('2026-12-24T12:00:00Z') }
+  )
+
+  assert.equal(flatTire.driveability_status, 'immobilized')
+  assert.equal(flatTire.priority_level, 'urgent')
+  assert.equal(flatTire.recommended_sla_hours, 24)
+  assert.equal(flatTire.suggested_engineer_date, '2026-12-27')
+
+  assert.equal(brokenLamp.driveability_status, 'restricted')
+  assert.equal(brokenLamp.priority_level, 'high')
+  assert.equal(brokenLamp.recommended_sla_hours, 48)
+
+  assert.equal(scratchOnly.driveability_status, 'driveable')
+  assert.equal(scratchOnly.priority_level, 'normal')
+  assert.equal(scratchOnly.recommended_sla_hours, 120)
+  assert.ok(flatTire.priority_score > brokenLamp.priority_score)
+  assert.ok(brokenLamp.priority_score > scratchOnly.priority_score)
 })

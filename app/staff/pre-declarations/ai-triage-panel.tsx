@@ -72,6 +72,7 @@ const LABELS: Record<
     multiAngleTitle: (n: number) => string
     angleBoxes: (n: number) => string
     primaryAngleTag: string
+    driveabilityLabels: Record<'immobilized' | 'restricted' | 'driveable', string>
     severity: string
     confidence: string
     priority: string
@@ -115,6 +116,11 @@ const LABELS: Record<
     multiAngleTitle: (n) => `Synthèse multi-angles (${n} photos analysées)`,
     angleBoxes: (n) => `${n} zone(s)`,
     primaryAngleTag: 'Angle principal',
+    driveabilityLabels: {
+      immobilized: 'Véhicule non roulant / Sécurité critique — Priorité immédiate (24h)',
+      restricted: 'Restriction sécurité (optique / éclairage) — Priorité élevée (48h)',
+      driveable: 'Véhicule roulant (dommages esthétiques / légers) — File standard',
+    },
     severity: 'Gravité détectée',
     confidence: 'Confiance',
     priority: 'Priorité file staff',
@@ -177,6 +183,11 @@ const LABELS: Record<
     multiAngleTitle: (n) => `Multi-angle synthesis (${n} photos analyzed)`,
     angleBoxes: (n) => `${n} box(es)`,
     primaryAngleTag: 'Primary angle',
+    driveabilityLabels: {
+      immobilized: 'Non-driveable / Safety-critical damage — Immediate Urgent priority (24h)',
+      restricted: 'Safety restriction (broken lamp) — High priority (48h)',
+      driveable: 'Vehicle remains driveable (cosmetic / minor damage) — Standard queue',
+    },
     severity: 'Detected severity',
     confidence: 'Confidence',
     priority: 'Staff queue priority',
@@ -239,6 +250,11 @@ const LABELS: Record<
     multiAngleTitle: (n) => `ملخص التحليل متعدد الزوايا (${n} صور)`,
     angleBoxes: (n) => `${n} منطقة ضرر`,
     primaryAngleTag: 'الزاوية الرئيسية',
+    driveabilityLabels: {
+      immobilized: 'المركبة غير صالحة للسير (ضرر حرج للسلامة) — أولوية عاجلة خلال 24 ساعة',
+      restricted: 'قيد سلامة (مصباح مكسور) — أولوية مرتفعة خلال 48 ساعة',
+      driveable: 'المركبة صالحة للسير (أضرار سطحية / خفيفة) — معالجة عادية',
+    },
     severity: 'شدة الضرر المكتشفة',
     confidence: 'نسبة الثقة',
     priority: 'أولوية المعالجة',
@@ -440,6 +456,14 @@ export default function AiTriagePanel({
     ? (assessment?.probabilities?._angle_summaries as AngleSummary[])
     : []
 
+  const rawDriveability = assessment?.probabilities?._driveability_status
+  const driveabilityStatus: 'immobilized' | 'restricted' | 'driveable' | null =
+    rawDriveability === 'immobilized' ||
+    rawDriveability === 'restricted' ||
+    rawDriveability === 'driveable'
+      ? rawDriveability
+      : null
+
   return (
     <section className="mt-5 border border-[#CFE0D2] bg-[#F7FAF7] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCE8DE] pb-3">
@@ -542,7 +566,23 @@ export default function AiTriagePanel({
 
       {/* CNN Results + Visual Bounding Box Overlay */}
       {assessment && (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+        <div className="mt-4 space-y-3">
+          {driveabilityStatus && (
+            <div
+              className={`flex items-center gap-2 border px-3 py-2 text-xs font-semibold ${
+                driveabilityStatus === 'immobilized'
+                  ? 'border-red-300 bg-red-50 text-red-800'
+                  : driveabilityStatus === 'restricted'
+                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    : 'border-[#C8DFC8] bg-[#EFF7ED] text-[#174B2D]'
+              }`}
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{ui.driveabilityLabels[driveabilityStatus]}</span>
+            </div>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="border border-[#DCE4DC] bg-white p-3">
@@ -704,6 +744,7 @@ export default function AiTriagePanel({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 

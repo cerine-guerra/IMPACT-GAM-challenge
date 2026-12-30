@@ -225,11 +225,13 @@ export async function POST(request: Request) {
     // Run separate deterministic tight DZD pricing, priority score & Algerian SLA calculator
     const triage = computeDamageTriage(fusedInference, { insurancePack })
 
-    // Persist multi-angle summaries cleanly inside quality_warnings/probabilities metadata (zero schema break!)
+    // Persist multi-angle & driveability metadata cleanly inside probabilities JSON (zero schema break)
     const storedProbabilities = {
       ...fusedInference.probabilities,
       _angles_analyzed: fusedInference.angles_analyzed ?? 1,
       _angle_summaries: fusedInference.angle_summaries ?? [],
+      _driveability_status: triage.driveability_status,
+      _immobilizing_reasons: triage.immobilizing_reasons,
     }
 
     const { data: saved, error: saveErr } = await supabase.rpc(
