@@ -281,18 +281,6 @@ export function getVehicleMakeMultiplier(vehicleMake?: string | null): number {
 }
 
 /**
- * Legacy helper retained for backwards compatibility.
- */
-export function getPolicyPackMultiplier(insurancePack?: string | null): number {
-  const rule = resolveGamPackCoverage(insurancePack)
-  if (rule.coverageType === 'all_risks') return 1.0
-  if (rule.coverageType === 'intermediate_damage') return 0.9
-  if (rule.coverageType === 'collision_third_party') return 0.85
-  if (rule.coverageType === 'rc_glass') return 0.5
-  return 0.0
-}
-
-/**
  * Adds N Algerian working days (skipping Friday = 5 and Saturday = 6)
  * starting from the current date in Africa/Algiers (or a provided reference date).
  */

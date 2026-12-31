@@ -41,6 +41,20 @@ test('Staff dashboard no longer renders internal M1 API or AI roadmap report box
   assert.ok(!src.includes('Passerelle IA privée'), 'AI report box removed')
   assert.ok(!src.includes('/api/v1/m1/spec'), 'M1 API report box removed from staff UI')
   assert.ok(!src.includes('Anomalies détectées'), 'Dev data-quality report box removed')
+  assert.ok(!src.includes('/staff/audit'), 'Audit logs removed from Staff dashboard (Admin only)')
+})
+
+test('Security hardening: HTTP security headers and Admin-only RBAC guards are configured', () => {
+  const nextCfg = readFileSync('next.config.ts', 'utf8')
+  assert.ok(nextCfg.includes('X-Frame-Options'), 'X-Frame-Options header configured')
+  assert.ok(nextCfg.includes('X-Content-Type-Options'), 'X-Content-Type-Options header configured')
+  assert.ok(nextCfg.includes('Strict-Transport-Security'), 'HSTS header configured')
+
+  const adminPage = readFileSync('app/admin/page.tsx', 'utf8')
+  assert.ok(adminPage.includes("rpc('is_admin')"), 'Admin page enforces is_admin RPC')
+
+  const staffAuditPage = readFileSync('app/staff/audit/page.tsx', 'utf8')
+  assert.ok(staffAuditPage.includes("rpc('is_admin')"), 'Staff audit route restricted to Admin only')
 })
 
 test('No physical non-logical RTL Tailwind directional classes remain in app or components', () => {
@@ -51,6 +65,10 @@ test('No physical non-logical RTL Tailwind directional classes remain in app or 
     'app/staff/pre-declarations/ai-triage-panel.tsx',
     'app/staff/pre-declarations/claims-triage-list.tsx',
     'app/staff/pre-declarations/page.tsx',
+    'app/admin/page.tsx',
+    'app/admin/admin-console-client.tsx',
+    'app/register/internal/page.tsx',
+    'app/pending-approval/page.tsx',
     'app/dashboard/claims/page.tsx',
     'app/dashboard/renewal-info-modal.tsx',
     'components/engagement-prompts.tsx',

@@ -57,19 +57,27 @@ export default async function StaffPreDeclarationsPage() {
   const { data } = await supabase.rpc('get_staff_pre_declarations')
   const rawDeclarations = (data || []) as StaffClaimPreDeclaration[]
 
-  const declarations = await Promise.all(
-    rawDeclarations.map(async (decl) => ({
-      ...decl,
-      documents: await Promise.all(
-        (decl.documents || []).map(async (doc) => {
-          const { data: signed } = await supabase.storage
-            .from('pre-declaration-documents')
-            .createSignedUrl(doc.storage_path, 300)
-          return { ...doc, download_url: signed?.signedUrl || null }
-        })
-      ),
-    }))
+  // Batch all signed URLs in a single Storage request instead of N+1 per-document calls
+  const allPaths = rawDeclarations.flatMap((decl) =>
+    (decl.documents || []).map((doc) => doc.storage_path).filter(Boolean)
   )
+  const signedMap = new Map<string, string>()
+  if (allPaths.length > 0) {
+    const { data: signedBatch } = await supabase.storage
+      .from('pre-declaration-documents')
+      .createSignedUrls(allPaths, 300)
+    for (const item of signedBatch || []) {
+      if (item.path && item.signedUrl) signedMap.set(item.path, item.signedUrl)
+    }
+  }
+
+  const declarations = rawDeclarations.map((decl) => ({
+    ...decl,
+    documents: (decl.documents || []).map((doc) => ({
+      ...doc,
+      download_url: signedMap.get(doc.storage_path) || null,
+    })),
+  }))
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">

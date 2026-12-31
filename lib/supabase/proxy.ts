@@ -1,4 +1,3 @@
-
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
@@ -37,7 +36,10 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
   const isProtectedRoute =
-    pathname.startsWith('/dashboard') || pathname.startsWith('/staff')
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/staff') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/pending-approval')
 
   if (!isAuthenticated && isProtectedRoute) {
     const loginUrl = request.nextUrl.clone()
@@ -46,7 +48,16 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  if (isAuthenticated && pathname.startsWith('/staff')) {
+  if (isAuthenticated && (pathname.startsWith('/admin') || pathname.startsWith('/staff/audit'))) {
+    const { data: isAdmin } = await supabase.rpc('is_admin')
+    if (!isAdmin) {
+      const { data: isStaff } = await supabase.rpc('is_staff')
+      const fallbackUrl = request.nextUrl.clone()
+      fallbackUrl.pathname = isStaff ? '/staff' : '/dashboard'
+      fallbackUrl.search = ''
+      return NextResponse.redirect(fallbackUrl)
+    }
+  } else if (isAuthenticated && pathname.startsWith('/staff')) {
     const { data: isStaff } = await supabase.rpc('is_staff')
     if (!isStaff) {
       const dashUrl = request.nextUrl.clone()

@@ -20,7 +20,7 @@ const labelClass = 'text-sm font-medium text-[#26392D]'
 export default function LoginPage() {
   const supabase = createClient()
   const router = useRouter()
-  const { t } = useLanguage()
+  const { locale, t } = useLanguage()
 
   const [mode, setMode] = useState<AuthMode>('otp')
   const [email, setEmail] = useState('')
@@ -32,20 +32,31 @@ export default function LoginPage() {
   const [error, setError] = useState('')
 
   async function redirectAfterLogin() {
-    const { data: isStaff, error: roleError } = await supabase.rpc('is_staff')
+    const { data: roleInfo, error: roleError } = await supabase.rpc(
+      'get_my_portal_role'
+    )
 
     if (roleError) {
-      console.error('Staff role verification error:', roleError.message)
+      console.error('Role verification error:', roleError.message)
       setError(t('login.errRole'))
       setLoading(false)
       return
     }
 
+    const portalRole = (roleInfo as { role?: string } | null)?.role || 'client'
     setMessage(t('login.msgSuccess'))
     setLoading(false)
 
-    if (isStaff) {
+    if (portalRole === 'admin') {
+      router.replace('/admin')
+    } else if (portalRole === 'staff') {
       router.replace('/staff')
+    } else if (
+      portalRole.startsWith('pending_') ||
+      portalRole.startsWith('rejected_') ||
+      portalRole.startsWith('revoked_')
+    ) {
+      router.replace('/pending-approval')
     } else {
       router.replace('/dashboard')
     }
@@ -386,7 +397,7 @@ export default function LoginPage() {
             )}
           </div>
 
-          <div className="border-t border-[#E5EBE5] bg-[#FAFBF9] px-6 py-4 text-center sm:px-8">
+          <div className="space-y-2 border-t border-[#E5EBE5] bg-[#FAFBF9] px-6 py-4 text-center sm:px-8">
             <p className="text-xs text-[#89958C]">
               {t('login.noAccount')}{' '}
               <Link
@@ -394,6 +405,23 @@ export default function LoginPage() {
                 className="font-semibold text-[#287044] underline underline-offset-2"
               >
                 {t('login.signUpLink')}
+              </Link>
+            </p>
+            <p className="text-xs text-[#89958C]">
+              {locale === 'ar'
+                ? 'موظف أو مدير في GAM؟'
+                : locale === 'en'
+                  ? 'GAM Staff or Administrator?'
+                  : 'Personnel ou Administrateur GAM ?'}{' '}
+              <Link
+                href="/register/internal"
+                className="font-semibold text-[#174B2D] underline underline-offset-2"
+              >
+                {locale === 'ar'
+                  ? 'طلب حساب داخلي مرخّص'
+                  : locale === 'en'
+                    ? 'Request authorized internal access'
+                    : 'Demander un accès interne autorisé'}
               </Link>
             </p>
           </div>

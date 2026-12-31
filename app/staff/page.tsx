@@ -7,9 +7,9 @@ import {
   ClipboardList,
   Database,
   FileWarning,
-  History,
   MessageSquare,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getServerLocale } from '@/lib/i18n-server'
@@ -349,6 +349,8 @@ export default async function StaffDashboardPage({
     redirect('/dashboard')
   }
 
+  const { data: isAdmin } = await supabase.rpc('is_admin')
+
   const { data: metricsData } = await supabase.rpc(
     'get_admin_dashboard_metrics',
     { p_days: periodDays }
@@ -380,6 +382,21 @@ export default async function StaffDashboardPage({
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <LanguageSwitcher />
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="inline-flex min-h-[36px] items-center gap-1.5 bg-[#174B2D] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#176B3A] sm:text-sm"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {locale === 'ar'
+                    ? 'لوحة الإدارة'
+                    : locale === 'en'
+                      ? 'Admin Console'
+                      : 'Console Admin'}
+                </span>
+              </Link>
+            )}
             <span className="border border-[#D5E6D5] bg-[#EFF7ED] px-3 py-1.5 text-xs font-semibold text-[#176B3A]">
               {t('staff.authorized')}
             </span>
@@ -545,30 +562,6 @@ export default async function StaffDashboardPage({
               <p className="mt-1 text-xs text-[#718075]">{ui.syncDesc}</p>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
                 <span>{ui.openSync}</span>
-                <ArrowRight
-                  className="h-3.5 w-3.5 rtl:rotate-180"
-                  aria-hidden="true"
-                />
-              </span>
-            </Link>
-
-            <Link
-              href="/staff/audit"
-              className="group border border-[#DCE4DC] bg-white p-5 transition hover:border-[#176B3A]"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold uppercase text-[#6D963F]">
-                  {ui.auditTag}
-                </p>
-                <History
-                  className="h-4 w-4 text-[#176B3A]"
-                  aria-hidden="true"
-                />
-              </div>
-              <h3 className="mt-2 font-bold text-[#174B2D]">{ui.auditTitle}</h3>
-              <p className="mt-1 text-xs text-[#718075]">{ui.auditDesc}</p>
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#176B3A]">
-                <span>{ui.openAudit}</span>
                 <ArrowRight
                   className="h-3.5 w-3.5 rtl:rotate-180"
                   aria-hidden="true"

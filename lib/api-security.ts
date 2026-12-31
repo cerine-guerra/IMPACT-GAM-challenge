@@ -1,7 +1,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 
-// Lightweight in-memory sliding-window rate limiter per process instance
+// Lightweight in-memory sliding-window rate limiter per process instance (bounded against unbounded growth)
 const buckets = new Map<string, { count: number; resetAt: number }>()
+const MAX_BUCKETS = 500
 
 export function checkRateLimit(
   key: string,
@@ -9,6 +10,13 @@ export function checkRateLimit(
   windowMs: number
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
+
+  if (buckets.size > MAX_BUCKETS) {
+    for (const [k, entry] of buckets) {
+      if (entry.resetAt <= now) buckets.delete(k)
+    }
+  }
+
   const existing = buckets.get(key)
 
   if (!existing || existing.resetAt <= now) {
@@ -28,13 +36,16 @@ export function checkRateLimit(
 }
 
 export function verifySameOrigin(request: Request): boolean {
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if (fetchSite && fetchSite.toLowerCase() === 'cross-site') {
+    return false
+  }
   const origin = request.headers.get('origin')
   if (!origin) return true // Non-browser / server-to-server calls
   const host = request.headers.get('host')
   if (!host) return true
   try {
-    const originHost = new URL(origin).host
-    return originHost === host
+    return new URL(origin).host === host
   } catch {
     return false
   }
