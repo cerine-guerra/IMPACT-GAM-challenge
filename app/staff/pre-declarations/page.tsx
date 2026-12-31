@@ -74,7 +74,7 @@ export default async function StaffPreDeclarationsPage() {
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
       <header className="border-b border-[#DCE4DC] bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
           <div>
             <p className="text-xs font-bold uppercase text-[#6D963F]">
               {ui.staffTag}
@@ -100,7 +100,7 @@ export default async function StaffPreDeclarationsPage() {
         <div className="h-1 bg-[#176B3A]" />
       </header>
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8">
         <ClaimsTriageList declarations={declarations} />
       </div>
     </main>

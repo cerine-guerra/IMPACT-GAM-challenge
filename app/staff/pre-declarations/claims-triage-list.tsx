@@ -368,8 +368,8 @@ export default function ClaimsTriageList({
           </button>
         </div>
       ) : (
-        /* Master-Detail Split Layout: stacked claims list on start side, active detail pane on end side */
-        <div className="grid items-start gap-5 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
+        /* Master-Detail Split Layout: compact stacked claims queue on start side, wide detail pane on end side */
+        <div className="grid items-start gap-4 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
           {/* LEFT / MASTER SIDEBAR QUEUE */}
           <aside
             aria-label={ui.queueTitle}
@@ -399,7 +399,7 @@ export default function ClaimsTriageList({
                     type="button"
                     onClick={() => handleSelectClaim(decl.declaration_id)}
                     aria-current={isSelected ? 'true' : undefined}
-                    className={`group flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3.5 text-start transition ${
+                    className={`group flex w-full cursor-pointer flex-col gap-1 px-3.5 py-3 text-start transition ${
                       isSelected
                         ? 'border-s-4 border-s-[#176B3A] bg-[#EFF7ED]'
                         : isUrgent
@@ -584,7 +584,7 @@ export default function ClaimsTriageList({
                       {ui.noDocsUploaded}
                     </p>
                   ) : (
-                    <div className="mt-3 space-y-3">
+                    <div className="mt-3 grid gap-3 xl:grid-cols-2">
                       {activeDeclaration.documents.map((doc) => {
                         const st =
                           (doc.status as DocumentStatus) in statusMetaMap

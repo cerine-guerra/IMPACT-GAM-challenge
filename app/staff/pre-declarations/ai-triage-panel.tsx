@@ -659,7 +659,7 @@ export default function AiTriagePanel({
             </div>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr] xl:grid-cols-[1.15fr_1fr]">
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="border border-[#DCE4DC] bg-white p-3">
@@ -847,7 +847,7 @@ export default function AiTriagePanel({
                 <img
                   src={activeDoc.download_url}
                   alt={activeDoc.file_name}
-                  className="block max-h-64 w-auto max-w-full"
+                  className="block max-h-80 w-auto max-w-full"
                 />
                 {assessment.detections && assessment.detections.length > 0 && (
                   <svg
