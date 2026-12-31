@@ -512,10 +512,10 @@ export function assessDriveability(
   if (effectiveSeverity === 'severe') {
     reasons.add('severe_structural_damage')
   }
-  if (hasConfident('shattered_glass', 0.35)) {
+  if (hasConfident('shattered_glass', 0.4)) {
     reasons.add('shattered_glass')
   }
-  if (hasConfident('flat_tire', 0.35)) {
+  if (detections.some((d) => d.label === 'flat_tire' && d.confidence >= 0.55)) {
     reasons.add('flat_tire')
   }
 
@@ -545,13 +545,26 @@ export function computeDamageTriage(
     referenceDate?: Date
   }
 ): DamageTriageResult {
-  const confidence = Math.max(0, Math.min(1, Number(inference.confidence) || 0))
+  const rawConfidence = Math.max(0, Math.min(1, Number(inference.confidence) || 0))
   const detections = Array.isArray(inference.detections) ? inference.detections : []
   const partLabels =
     inference.combined_part_labels && inference.combined_part_labels.length > 0
       ? inference.combined_part_labels
       : detections.map((d) => d.label)
   const affectedArea = Math.max(0, Math.min(100, Number(inference.affected_area_pct) || 0))
+
+  // Ensemble confidence calibration: if ConvNeXt splits probability across moderate/severe (low no_damage <= 0.12)
+  // while YOLO11s confirms multiple high-confidence damage boxes (>= 0.70), use combined damage confidence
+  // so obviously crashed cars never get falsely sent to manual_review with null pricing.
+  const noDamageProb = Number(inference.probabilities?.no_damage ?? 0)
+  const strongBoxes = detections.filter((d) => d.confidence >= 0.7).length
+  const confidence =
+    rawConfidence < GAM_DEMO_TARIFF_V1.lowConfidenceThreshold &&
+    inference.image_quality_ok &&
+    noDamageProb <= 0.12 &&
+    strongBoxes >= 2
+      ? Math.min(0.88, Math.max(rawConfidence, Number((1 - noDamageProb).toFixed(4))))
+      : rawConfidence
 
   // Safety Gate: Low confidence or unusable photo quality -> flag Manual Review
   const lowConfidence = confidence < GAM_DEMO_TARIFF_V1.lowConfidenceThreshold

@@ -332,14 +332,14 @@ async function runSeverityModel(
   }
 }
 
-// Per-class tuned thresholds: subtle dents/cracks on glossy paint have lower raw YOLOv8n scores
+// Per-class tuned thresholds: subtle dents/cracks need lower recall thresholds, while flat_tire needs stricter precision to avoid flagging normal parked wheels
 const CLASS_CONF_THRESHOLDS: Record<number, number> = {
   0: 0.16, // dent
   1: 0.18, // scratch
   2: 0.16, // crack
-  3: 0.24, // shattered_glass
+  3: 0.28, // shattered_glass
   4: 0.22, // broken_lamp
-  5: 0.24, // flat_tire
+  5: 0.48, // flat_tire
 }
 
 async function runCarddDetector(
