@@ -73,21 +73,21 @@ export default async function StaffPreDeclarationsPage() {
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-      <header className="border-b border-[#DCE4DC] bg-white">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
-          <div>
-            <p className="text-xs font-bold uppercase text-[#6D963F]">
+      <header className="sticky top-0 z-40 border-b border-[#DCE4DC] bg-white/95 shadow-[0_1px_4px_rgba(23,75,45,0.06)] backdrop-blur-sm">
+        <div className="mx-auto flex h-[60px] max-w-[1680px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-bold uppercase tracking-wide text-[#6D963F]">
               {ui.staffTag}
             </p>
-            <h1 className="mt-1 text-xl font-bold text-[#174B2D] sm:text-2xl">
+            <h1 className="truncate text-lg font-bold leading-tight text-[#174B2D] sm:text-xl">
               {ui.title}
             </h1>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             <LanguageSwitcher />
             <Link
               href="/staff"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#176B3A] hover:underline"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-[#176B3A] hover:underline sm:text-sm"
             >
               <ArrowLeft
                 className="h-4 w-4 rtl:rotate-180"
@@ -100,9 +100,7 @@ export default async function StaffPreDeclarationsPage() {
         <div className="h-1 bg-[#176B3A]" />
       </header>
 
-      <div className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 lg:px-8">
-        <ClaimsTriageList declarations={declarations} />
-      </div>
+      <ClaimsTriageList declarations={declarations} />
     </main>
   )
 }

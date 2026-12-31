@@ -285,7 +285,7 @@ export default function RegisterPage() {
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-      <header className="border-b border-[#E1E8E0] bg-white">
+      <header className="sticky top-0 z-40 border-b border-[#E1E8E0] bg-white/95 shadow-[0_1px_4px_rgba(23,75,45,0.06)] backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8 sm:py-4">
           <Link href="/" className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center bg-[#176B3A] text-xs font-black tracking-tight text-white sm:h-11 sm:w-11 sm:text-sm">

@@ -257,7 +257,7 @@ export default async function StaffComplaintDetailsPage({
 
   return (
     <main className="min-h-screen bg-[#F4F6F2] text-[#17251C]">
-      <header className="border-b border-[#DCE4DC] bg-white">
+      <header className="sticky top-0 z-40 border-b border-[#DCE4DC] bg-white/95 shadow-[0_1px_4px_rgba(23,75,45,0.06)] backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <p className="text-sm font-semibold text-[#176B3A]">GAM Assurance</p>

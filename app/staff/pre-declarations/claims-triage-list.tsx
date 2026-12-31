@@ -245,111 +245,120 @@ export default function ClaimsTriageList({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Clickable Priority Queue KPI Filter Cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => toggleFilter('urgent')}
-          aria-pressed={filter === 'urgent'}
-          className={`cursor-pointer border bg-white p-4 text-start transition hover:shadow-sm ${
-            filter === 'urgent'
-              ? 'border-red-500 ring-2 ring-red-200'
-              : 'border-red-200 hover:border-red-400'
-          }`}
-        >
-          <p className="text-xs font-semibold uppercase text-red-700">
-            {ui.kpiUrgent}
-          </p>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <p className="text-2xl font-bold text-red-700">{urgentCount}</p>
-            <span className="text-[11px] text-[#718075]">{ui.clickToFilter}</span>
-          </div>
-        </button>
+    <div>
+      {/* Sticky Compact Filter Bar pinned directly under the 64px top header */}
+      <div className="sticky top-16 z-30 border-b border-[#DCE4DC] bg-[#F4F6F2]/95 shadow-[0_1px_3px_rgba(23,75,45,0.05)] backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => toggleFilter('urgent')}
+              aria-pressed={filter === 'urgent'}
+              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+                filter === 'urgent'
+                  ? 'border-red-600 bg-red-600 text-white shadow-xs'
+                  : 'border-red-200 bg-white text-red-700 hover:border-red-400 hover:bg-red-50'
+              }`}
+            >
+              <span>{ui.kpiUrgent}</span>
+              <span
+                className={`px-1.5 py-0.5 text-[11px] font-bold ${
+                  filter === 'urgent'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-red-50 text-red-700'
+                }`}
+              >
+                {urgentCount}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleFilter('high')}
-          aria-pressed={filter === 'high'}
-          className={`cursor-pointer border bg-white p-4 text-start transition hover:shadow-sm ${
-            filter === 'high'
-              ? 'border-amber-500 ring-2 ring-amber-200'
-              : 'border-amber-200 hover:border-amber-400'
-          }`}
-        >
-          <p className="text-xs font-semibold uppercase text-amber-700">
-            {ui.kpiHigh}
-          </p>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <p className="text-2xl font-bold text-amber-700">{highCount}</p>
-            <span className="text-[11px] text-[#718075]">{ui.clickToFilter}</span>
-          </div>
-        </button>
+            <button
+              type="button"
+              onClick={() => toggleFilter('high')}
+              aria-pressed={filter === 'high'}
+              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+                filter === 'high'
+                  ? 'border-amber-600 bg-amber-600 text-white shadow-xs'
+                  : 'border-amber-200 bg-white text-amber-800 hover:border-amber-400 hover:bg-amber-50'
+              }`}
+            >
+              <span>{ui.kpiHigh}</span>
+              <span
+                className={`px-1.5 py-0.5 text-[11px] font-bold ${
+                  filter === 'high'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                {highCount}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleFilter('scheduled')}
-          aria-pressed={filter === 'scheduled'}
-          className={`cursor-pointer border bg-white p-4 text-start transition hover:shadow-sm ${
-            filter === 'scheduled'
-              ? 'border-[#176B3A] ring-2 ring-[#C8DFC8]'
-              : 'border-[#C8DFC8] hover:border-[#176B3A]'
-          }`}
-        >
-          <p className="text-xs font-semibold uppercase text-[#176B3A]">
-            {ui.kpiScheduled}
-          </p>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <p className="text-2xl font-bold text-[#176B3A]">{scheduledCount}</p>
-            <span className="text-[11px] text-[#718075]">{ui.clickToFilter}</span>
-          </div>
-        </button>
+            <button
+              type="button"
+              onClick={() => toggleFilter('scheduled')}
+              aria-pressed={filter === 'scheduled'}
+              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+                filter === 'scheduled'
+                  ? 'border-[#176B3A] bg-[#176B3A] text-white shadow-xs'
+                  : 'border-[#C8DFC8] bg-white text-[#176B3A] hover:border-[#176B3A] hover:bg-[#EFF7ED]'
+              }`}
+            >
+              <span>{ui.kpiScheduled}</span>
+              <span
+                className={`px-1.5 py-0.5 text-[11px] font-bold ${
+                  filter === 'scheduled'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#EFF7ED] text-[#176B3A]'
+                }`}
+              >
+                {scheduledCount}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleFilter('all')}
-          aria-pressed={filter === 'all'}
-          className={`cursor-pointer border bg-white p-4 text-start transition hover:shadow-sm ${
-            filter === 'all'
-              ? 'border-[#174B2D] ring-2 ring-[#DCE4DC]'
-              : 'border-[#DCE4DC] hover:border-[#174B2D]'
-          }`}
-        >
-          <p className="text-xs font-semibold uppercase text-[#718075]">
-            {ui.kpiTotal}
-          </p>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <p className="text-2xl font-bold text-[#174B2D]">
-              {declarations.length}
-            </p>
-            <span className="text-[11px] text-[#718075]">{ui.clickToFilter}</span>
-          </div>
-        </button>
-      </div>
-
-      {/* Hint & Active Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-xs text-[#617266]">
-          <ShieldAlert className="h-4 w-4 text-[#176B3A]" aria-hidden="true" />
-          <span>{ui.sortedHint}</span>
-        </p>
-
-        {filter !== 'all' && (
-          <div className="flex items-center gap-3 text-xs">
-            <span className="font-semibold text-[#174B2D]">
-              {ui.showingCount(filtered.length, declarations.length)}
-            </span>
             <button
               type="button"
               onClick={() => toggleFilter('all')}
-              className="inline-flex items-center gap-1 border border-[#176B3A] bg-white px-2.5 py-1 font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
+              aria-pressed={filter === 'all'}
+              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+                filter === 'all'
+                  ? 'border-[#174B2D] bg-[#174B2D] text-white shadow-xs'
+                  : 'border-[#DCE4DC] bg-white text-[#26392D] hover:border-[#174B2D] hover:bg-[#FAFBF9]'
+              }`}
             >
-              <FilterX className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{ui.resetFilter}</span>
+              <span>{ui.kpiTotal}</span>
+              <span
+                className={`px-1.5 py-0.5 text-[11px] font-bold ${
+                  filter === 'all'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#F4F6F2] text-[#174B2D]'
+                }`}
+              >
+                {declarations.length}
+              </span>
             </button>
+
+            {filter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => toggleFilter('all')}
+                className="inline-flex cursor-pointer items-center gap-1 border border-[#176B3A] bg-white px-2 py-1 text-[11px] font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
+              >
+                <FilterX className="h-3 w-3" aria-hidden="true" />
+                <span>{ui.resetFilter}</span>
+              </button>
+            )}
           </div>
-        )}
+
+          <p className="hidden items-center gap-1.5 text-[11px] text-[#617266] xl:flex">
+            <ShieldAlert className="h-3.5 w-3.5 text-[#176B3A]" aria-hidden="true" />
+            <span>{ui.sortedHint}</span>
+          </p>
+        </div>
       </div>
+
+      {/* Main Master-Detail Claims Workspace */}
+      <div className="mx-auto max-w-[1680px] px-4 py-4 sm:px-6 lg:px-8">
 
       {declarations.length === 0 ? (
         <div className="border border-[#DCE4DC] bg-white p-10 text-center text-sm text-[#718075]">
@@ -373,7 +382,7 @@ export default function ClaimsTriageList({
           {/* LEFT / MASTER SIDEBAR QUEUE */}
           <aside
             aria-label={ui.queueTitle}
-            className={`border border-[#DCE4DC] bg-white lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-4rem)] lg:flex-col ${
+            className={`border border-[#DCE4DC] bg-white lg:sticky lg:top-[124px] lg:flex lg:max-h-[calc(100vh-8.75rem)] lg:flex-col ${
               mobileShowDetail ? 'hidden lg:flex' : 'block'
             }`}
           >
@@ -645,6 +654,7 @@ export default function ClaimsTriageList({
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }
