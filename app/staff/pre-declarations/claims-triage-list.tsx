@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   CalendarCheck2,
@@ -208,6 +208,31 @@ export default function ClaimsTriageList({
     declarations[0]?.declaration_id || ''
   )
   const [mobileShowDetail, setMobileShowDetail] = useState(false)
+  const [isCompact, setIsCompact] = useState(false)
+
+  // Hysteresis scroll listener so the tall KPI cards morph smoothly into the compact
+  // pinned filter bar without flickering near the scroll threshold.
+  useEffect(() => {
+    let rafId = 0
+    const onScroll = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        const y = window.scrollY
+        setIsCompact((prev) => {
+          if (!prev && y > 64) return true
+          if (prev && y < 16) return false
+          return prev
+        })
+      })
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
 
   const urgentCount = declarations.filter(
     (d) => d.ai_assessment?.priority_level === 'urgent'
@@ -246,114 +271,280 @@ export default function ClaimsTriageList({
 
   return (
     <div>
-      {/* Sticky Compact Filter Bar pinned directly under the 64px top header */}
-      <div className="sticky top-16 z-30 border-b border-[#DCE4DC] bg-[#F4F6F2]/95 shadow-[0_1px_3px_rgba(23,75,45,0.05)] backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Scroll-morphing KPI Filter Bar: tall executive squares at top -> smoothly animates into sleek compact pills pinned under the 64px header */}
+      <div
+        className={`sticky top-16 z-30 transition-all duration-300 ease-out ${
+          isCompact
+            ? 'border-b border-[#DCE4DC] bg-[#F4F6F2]/95 shadow-[0_2px_10px_rgba(23,75,45,0.08)] backdrop-blur-sm'
+            : 'border-b border-transparent bg-[#F4F6F2]'
+        }`}
+      >
+        <div
+          className={`mx-auto max-w-[1680px] px-4 transition-all duration-300 ease-out sm:px-6 lg:px-8 ${
+            isCompact ? 'py-2' : 'pt-4 pb-2'
+          }`}
+        >
+          <div
+            className={`grid grid-cols-2 transition-all duration-300 ease-out lg:grid-cols-4 ${
+              isCompact ? 'gap-2' : 'gap-3'
+            }`}
+          >
+            {/* Urgent (Severe) */}
             <button
               type="button"
               onClick={() => toggleFilter('urgent')}
               aria-pressed={filter === 'urgent'}
-              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer border text-start transition-all duration-300 ease-out ${
+                isCompact ? 'px-3 py-1.5' : 'p-4'
+              } ${
                 filter === 'urgent'
-                  ? 'border-red-600 bg-red-600 text-white shadow-xs'
-                  : 'border-red-200 bg-white text-red-700 hover:border-red-400 hover:bg-red-50'
+                  ? isCompact
+                    ? 'border-red-600 bg-red-600 text-white shadow-xs'
+                    : 'border-red-500 bg-white ring-2 ring-red-200'
+                  : 'border-red-200 bg-white hover:border-red-400 hover:shadow-xs'
               }`}
             >
-              <span>{ui.kpiUrgent}</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] font-bold ${
-                  filter === 'urgent'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-red-50 text-red-700'
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`truncate font-semibold uppercase transition-all duration-300 ${
+                    isCompact ? 'text-[11px]' : 'text-xs'
+                  } ${
+                    filter === 'urgent' && isCompact
+                      ? 'text-white'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {ui.kpiUrgent}
+                </p>
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 text-xs font-bold transition-all duration-300 ease-out ${
+                    filter === 'urgent' && isCompact
+                      ? 'bg-white/20 text-white'
+                      : 'bg-red-50 text-red-700'
+                  } ${
+                    isCompact
+                      ? 'max-w-[60px] scale-100 opacity-100'
+                      : 'max-w-0 scale-75 overflow-hidden px-0 opacity-0'
+                  }`}
+                >
+                  {urgentCount}
+                </span>
+              </div>
+              <div
+                className={`flex items-baseline justify-between gap-2 overflow-hidden transition-all duration-300 ease-out ${
+                  isCompact
+                    ? 'mt-0 max-h-0 opacity-0'
+                    : 'mt-1.5 max-h-10 opacity-100'
                 }`}
               >
-                {urgentCount}
-              </span>
+                <p className="text-2xl font-bold text-red-700">{urgentCount}</p>
+                <span className="text-[11px] text-[#718075]">
+                  {ui.clickToFilter}
+                </span>
+              </div>
             </button>
 
+            {/* High priority */}
             <button
               type="button"
               onClick={() => toggleFilter('high')}
               aria-pressed={filter === 'high'}
-              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer border text-start transition-all duration-300 ease-out ${
+                isCompact ? 'px-3 py-1.5' : 'p-4'
+              } ${
                 filter === 'high'
-                  ? 'border-amber-600 bg-amber-600 text-white shadow-xs'
-                  : 'border-amber-200 bg-white text-amber-800 hover:border-amber-400 hover:bg-amber-50'
+                  ? isCompact
+                    ? 'border-amber-600 bg-amber-600 text-white shadow-xs'
+                    : 'border-amber-500 bg-white ring-2 ring-amber-200'
+                  : 'border-amber-200 bg-white hover:border-amber-400 hover:shadow-xs'
               }`}
             >
-              <span>{ui.kpiHigh}</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] font-bold ${
-                  filter === 'high'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-50 text-amber-800'
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`truncate font-semibold uppercase transition-all duration-300 ${
+                    isCompact ? 'text-[11px]' : 'text-xs'
+                  } ${
+                    filter === 'high' && isCompact
+                      ? 'text-white'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  {ui.kpiHigh}
+                </p>
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 text-xs font-bold transition-all duration-300 ease-out ${
+                    filter === 'high' && isCompact
+                      ? 'bg-white/20 text-white'
+                      : 'bg-amber-50 text-amber-800'
+                  } ${
+                    isCompact
+                      ? 'max-w-[60px] scale-100 opacity-100'
+                      : 'max-w-0 scale-75 overflow-hidden px-0 opacity-0'
+                  }`}
+                >
+                  {highCount}
+                </span>
+              </div>
+              <div
+                className={`flex items-baseline justify-between gap-2 overflow-hidden transition-all duration-300 ease-out ${
+                  isCompact
+                    ? 'mt-0 max-h-0 opacity-0'
+                    : 'mt-1.5 max-h-10 opacity-100'
                 }`}
               >
-                {highCount}
-              </span>
+                <p className="text-2xl font-bold text-amber-700">{highCount}</p>
+                <span className="text-[11px] text-[#718075]">
+                  {ui.clickToFilter}
+                </span>
+              </div>
             </button>
 
+            {/* Scheduled inspections */}
             <button
               type="button"
               onClick={() => toggleFilter('scheduled')}
               aria-pressed={filter === 'scheduled'}
-              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer border text-start transition-all duration-300 ease-out ${
+                isCompact ? 'px-3 py-1.5' : 'p-4'
+              } ${
                 filter === 'scheduled'
-                  ? 'border-[#176B3A] bg-[#176B3A] text-white shadow-xs'
-                  : 'border-[#C8DFC8] bg-white text-[#176B3A] hover:border-[#176B3A] hover:bg-[#EFF7ED]'
+                  ? isCompact
+                    ? 'border-[#176B3A] bg-[#176B3A] text-white shadow-xs'
+                    : 'border-[#176B3A] bg-white ring-2 ring-[#C8DFC8]'
+                  : 'border-[#C8DFC8] bg-white hover:border-[#176B3A] hover:shadow-xs'
               }`}
             >
-              <span>{ui.kpiScheduled}</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] font-bold ${
-                  filter === 'scheduled'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[#EFF7ED] text-[#176B3A]'
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`truncate font-semibold uppercase transition-all duration-300 ${
+                    isCompact ? 'text-[11px]' : 'text-xs'
+                  } ${
+                    filter === 'scheduled' && isCompact
+                      ? 'text-white'
+                      : 'text-[#176B3A]'
+                  }`}
+                >
+                  {ui.kpiScheduled}
+                </p>
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 text-xs font-bold transition-all duration-300 ease-out ${
+                    filter === 'scheduled' && isCompact
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#EFF7ED] text-[#176B3A]'
+                  } ${
+                    isCompact
+                      ? 'max-w-[60px] scale-100 opacity-100'
+                      : 'max-w-0 scale-75 overflow-hidden px-0 opacity-0'
+                  }`}
+                >
+                  {scheduledCount}
+                </span>
+              </div>
+              <div
+                className={`flex items-baseline justify-between gap-2 overflow-hidden transition-all duration-300 ease-out ${
+                  isCompact
+                    ? 'mt-0 max-h-0 opacity-0'
+                    : 'mt-1.5 max-h-10 opacity-100'
                 }`}
               >
-                {scheduledCount}
-              </span>
+                <p className="text-2xl font-bold text-[#176B3A]">
+                  {scheduledCount}
+                </p>
+                <span className="text-[11px] text-[#718075]">
+                  {ui.clickToFilter}
+                </span>
+              </div>
             </button>
 
+            {/* Total files */}
             <button
               type="button"
               onClick={() => toggleFilter('all')}
               aria-pressed={filter === 'all'}
-              className={`inline-flex cursor-pointer items-center gap-2 border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer border text-start transition-all duration-300 ease-out ${
+                isCompact ? 'px-3 py-1.5' : 'p-4'
+              } ${
                 filter === 'all'
-                  ? 'border-[#174B2D] bg-[#174B2D] text-white shadow-xs'
-                  : 'border-[#DCE4DC] bg-white text-[#26392D] hover:border-[#174B2D] hover:bg-[#FAFBF9]'
+                  ? isCompact
+                    ? 'border-[#174B2D] bg-[#174B2D] text-white shadow-xs'
+                    : 'border-[#174B2D] bg-white ring-2 ring-[#DCE4DC]'
+                  : 'border-[#DCE4DC] bg-white hover:border-[#174B2D] hover:shadow-xs'
               }`}
             >
-              <span>{ui.kpiTotal}</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] font-bold ${
-                  filter === 'all'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[#F4F6F2] text-[#174B2D]'
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`truncate font-semibold uppercase transition-all duration-300 ${
+                    isCompact ? 'text-[11px]' : 'text-xs'
+                  } ${
+                    filter === 'all' && isCompact
+                      ? 'text-white'
+                      : 'text-[#718075]'
+                  }`}
+                >
+                  {ui.kpiTotal}
+                </p>
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 text-xs font-bold transition-all duration-300 ease-out ${
+                    filter === 'all' && isCompact
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#F4F6F2] text-[#174B2D]'
+                  } ${
+                    isCompact
+                      ? 'max-w-[60px] scale-100 opacity-100'
+                      : 'max-w-0 scale-75 overflow-hidden px-0 opacity-0'
+                  }`}
+                >
+                  {declarations.length}
+                </span>
+              </div>
+              <div
+                className={`flex items-baseline justify-between gap-2 overflow-hidden transition-all duration-300 ease-out ${
+                  isCompact
+                    ? 'mt-0 max-h-0 opacity-0'
+                    : 'mt-1.5 max-h-10 opacity-100'
                 }`}
               >
-                {declarations.length}
-              </span>
+                <p className="text-2xl font-bold text-[#174B2D]">
+                  {declarations.length}
+                </p>
+                <span className="text-[11px] text-[#718075]">
+                  {ui.clickToFilter}
+                </span>
+              </div>
             </button>
-
-            {filter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => toggleFilter('all')}
-                className="inline-flex cursor-pointer items-center gap-1 border border-[#176B3A] bg-white px-2 py-1 text-[11px] font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
-              >
-                <FilterX className="h-3 w-3" aria-hidden="true" />
-                <span>{ui.resetFilter}</span>
-              </button>
-            )}
           </div>
 
-          <p className="hidden items-center gap-1.5 text-[11px] text-[#617266] xl:flex">
-            <ShieldAlert className="h-3.5 w-3.5 text-[#176B3A]" aria-hidden="true" />
-            <span>{ui.sortedHint}</span>
-          </p>
+          {/* Hint & Reset Filter Row (smoothly collapses when compact unless a filter is active) */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 overflow-hidden transition-all duration-300 ease-out ${
+              isCompact && filter === 'all'
+                ? 'mt-0 max-h-0 opacity-0'
+                : 'mt-2 max-h-12 opacity-100'
+            }`}
+          >
+            <p className="flex items-center gap-1.5 text-xs text-[#617266]">
+              <ShieldAlert
+                className="h-3.5 w-3.5 text-[#176B3A]"
+                aria-hidden="true"
+              />
+              <span>{ui.sortedHint}</span>
+            </p>
+            {filter !== 'all' && (
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="font-semibold text-[#174B2D]">
+                  {ui.showingCount(filtered.length, declarations.length)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toggleFilter('all')}
+                  className="inline-flex cursor-pointer items-center gap-1 border border-[#176B3A] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#176B3A] hover:bg-[#EFF7ED]"
+                >
+                  <FilterX className="h-3 w-3" aria-hidden="true" />
+                  <span>{ui.resetFilter}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -382,9 +573,11 @@ export default function ClaimsTriageList({
           {/* LEFT / MASTER SIDEBAR QUEUE */}
           <aside
             aria-label={ui.queueTitle}
-            className={`border border-[#DCE4DC] bg-white lg:sticky lg:top-[124px] lg:flex lg:max-h-[calc(100vh-8.75rem)] lg:flex-col ${
-              mobileShowDetail ? 'hidden lg:flex' : 'block'
-            }`}
+            className={`border border-[#DCE4DC] bg-white transition-all duration-300 ease-out lg:sticky lg:flex lg:flex-col ${
+              isCompact
+                ? 'lg:top-[124px] lg:max-h-[calc(100vh-8.75rem)]'
+                : 'lg:top-[206px] lg:max-h-[calc(100vh-14rem)]'
+            } ${mobileShowDetail ? 'hidden lg:flex' : 'block'}`}
           >
             <div className="flex items-center justify-between border-b border-[#E5EBE5] bg-[#FAFBF9] px-4 py-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#174B2D]">
